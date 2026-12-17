@@ -3,6 +3,5 @@
   "framework": "nextjs",
   "regions": ["fra1"],
   "installCommand": "npm ci",
-  "buildCommand": "npm run build",
-  "git": { "deploymentEnabled": { "main": false } }
+  "buildCommand": "npm run build"
 }

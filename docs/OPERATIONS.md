@@ -1,5 +1,16 @@
 # Founder operations
 
+## Using the review room
+
+1. Open **https://joincircles.vip/admin** and sign in with your reviewer email and password (created in Supabase, see [Deployment](DEPLOYMENT.md#4-set-up-supabase-before-opening-applications) and below). The address is not linked anywhere and is excluded from search engines; access depends on the allowlist, not on secrecy.
+2. **Applications** lists every application, newest first. The tabs across the top filter by status and show counts. Search by name or email, or by city or country, and narrow by industry, role or source; press **Filter**. **Interests** shows how often each benefit was chosen within the current filter.
+3. Select a row to read the full application. The **Private review** panel sets the status and adds a private note; **Save review** records both in the history underneath. Nothing is ever sent to the applicant.
+4. **Export CSV** downloads the applications matching the current filters (in batches of 150 when there are more). Notes are never exported.
+5. **Delete application** (at the bottom of the detail page) erases the application and its history permanently: type DELETE, press **Delete permanently**, then **Confirm permanent deletion**.
+6. **Sign out** when done. Sessions expire after an hour.
+
+Signing in a few times a week also keeps a free Supabase project from pausing.
+
 ## Authorise a reviewer
 
 Create an individual user through Supabase Auth as an operator, with signup disabled. Use a unique random password and a private delivery channel. Copy the Auth UUID. In an owner psql session, bind the value when prompted.
@@ -20,7 +31,7 @@ Keep provider accounts protected with MFA. The review interface uses password si
 
 ## Review a queue
 
-1. Use name/email search, city/country, occupation, industry, referral source and status. Select Filter. The total and interest counts reflect the active filters. Applicants may choose multiple interests. Counts are descriptive.
+1. Use the status tabs, name/email search, city/country, role, industry and referral source. Select Filter. The total and interest counts reflect the active filters. Applicants may choose multiple interests. Counts are descriptive.
 2. Open the complete response. Treat links as untrusted text. Keep notes concise, factual and limited to the decision. Avoid sensitive details or irrelevant characteristics.
 3. Save a private note, a status change or both. Received is automatic. Under review, Waitlisted, Approved and Declined require a person. A conflict means another reviewer changed the record. Reopen it before retrying.
 4. Contact the person separately for membership matters only. A review does not send anything, start a booking, invite the applicant or activate an account. Respect the separate news preference. Do not send marketing until consent handling and unsubscribe procedures are approved.

@@ -47,6 +47,8 @@ export async function POST(request: Request) {
     const user = await identity(token);
     if (!user) return reply(401);
     const result = await execute(user, command);
+    // A valid password for an account that is not an authorised reviewer: end that session.
+    if (session && result.status !== 200) await signOut(token).catch(() => {});
     if (session && result.status === 200)
       jar.set(name, token, {
         ...settings,

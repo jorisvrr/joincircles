@@ -1,6 +1,7 @@
+import "./admin.css";
 import Dashboard from "./dashboard";
 export const metadata = {
-  title: "Circles — Review",
+  title: "Review — Circles",
   robots: { index: false, follow: false },
 };
 export default function Page() {

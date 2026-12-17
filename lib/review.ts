@@ -87,7 +87,11 @@ export type Results = {
   total: number;
   items: Application[];
   distribution: { interest: string; count: number }[];
+  /** Applications per status for the current filters, ignoring the status filter. */
+  counts: Partial<Record<(typeof statuses)[number], number>>;
 };
+export const PAGE = 25;
+export const BATCH = 150;
 export function csvCell(input: unknown) {
   const value = display(input).replace(/[\r\n\t]+/g, " ");
   const prefix = /^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(value) ? "\t" : "";

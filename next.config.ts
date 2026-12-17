@@ -10,6 +10,13 @@ const config: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
+          /* Ignored over plain HTTP, so local development is unaffected. */
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=63072000; includeSubDomains",
+          },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
           { key: "Referrer-Policy", value: "no-referrer" },
           {
             key: "Permissions-Policy",
@@ -25,6 +32,20 @@ const config: NextConfig = {
           },
         ],
       },
+      {
+        /* The review room and the API never belong in a search index. */
+        source: "/:area(admin|api)/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      ...(process.env.VERCEL_ENV === "production"
+        ? []
+        : [
+            {
+              /* Previews and local builds stay out of search engines entirely. */
+              source: "/:path*",
+              headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+            },
+          ]),
     ];
   },
 };

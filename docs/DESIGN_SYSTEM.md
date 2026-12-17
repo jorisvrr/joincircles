@@ -1,25 +1,50 @@
 # Design system
 
+The website is the public entrance to Circles, not a web version of the app. It borrows the app's identity (the Orbit, the black canvas, the restrained blue, the serif statements) and presents it as an independent brand site with an editorial application form. All tokens live at the top of [app/globals.css](../app/globals.css); the brand values (name, tagline, domain, Instagram) live in [lib/site.ts](../lib/site.ts).
+
 ## Identity
 
-The iOS AccentColor catalog confirms sRGB #2B5CD1 and dark #7AA2FF. The mark follows the shared SwiftUI Orbit. In a 100-unit square its ring has radius 33, stroke 10, flat ends and a 34° gap centred at −45°. A 12.4-unit blue dot completes the ring. See components/brand.tsx and app/icon.svg. The lowercase wordmark uses the system semibold face. The transparent, engraved rosette references the membership card. Its 96 rotated elliptical strokes are decorative and hidden from assistive technology.
+- **Orbit.** In a 100-unit square: ring radius 33, stroke 10, a 34° gap centred at −45°, closed by a blue point (r 6.2) at (73.335, 26.665). The dash array is `187.763 208`, rotated −28°. Drawn by `Orbit` in [components/brand.tsx](../components/brand.tsx); never redraw it by hand. With `draw`, the ring draws itself and the point travels into the gap (1.1 s); static under Reduce Motion.
+- **Wordmark.** “circles”, lower case, system sans semibold, tracking −0.03em.
+- **Colour.** Canvas `#09090B`; ink white; secondary 62 % white; tertiary 47 % white (raised from the app's 38 % to pass WCAG AA on the web); hairlines 8–12 % white. Blue `#7AA2FF` for the Orbit point, selection dots and focus; deep blue `#2B5CD1` only as light. Errors `#FF9E8C`.
+- **Type.** System sans (SF Pro on Apple devices) for interface; `ui-serif`/New York for statements. Serif appears only on the landing, the full-screen moments and the receipt — never on form questions.
+- **Icons.** [app/icon.svg](../app/icon.svg), `favicon.ico`, `apple-icon.png` and the share image `opengraph-image.png` all use the same Orbit geometry.
 
 ## Composition
 
-Three directions were considered for the same first impression.
+**Landing (selected direction).** A centred Orbit, the serif line “Life, well connected.”, one sentence, a compact white “Apply for membership” button and a quiet header and footer, under a faint midnight-blue light from above. Generous negative space; the group sits slightly above the geometric centre. On phones the headline always stacks as “Life, well / connected.” Two alternatives were rendered and rejected: an engraved card rosette (too ornamental) and a left-aligned editorial layout (read as a conventional magazine site).
 
-1. Orbit over a blue glow with “Life, well connected.” This is closest to the iOS welcome, but explains little about applying.
-2. Left-aligned statement with a membership card on the right. It suggests that a card is already available and competes with the invitation on small screens.
-3. **Selected** — a centred wordmark, engraved Orbit, “Good company opens doors.” and one action. The italic second phrase gives the mobile headline a natural line break. The card engraving carries over without displaying credentials.
+**Application questions.** A narrow editorial column (520 px; 600 px for review). Small uppercase section label, a 24–30 px medium-weight question, an optional hint. Underlined text fields, open text areas, hairline-divided choice rows with small ring/square indicators, outlined chips with a blue dot when selected. The small “Continue →” pill sits directly below the content, never pinned to the bottom. Back · “n of 14” · Close sits at the top, with a 2 px progress line above it. Enter continues on desktop (⌘/Ctrl Enter in text areas). A bordered, boxed alternative was rendered and rejected as too close to app form containers.
 
-The landing page introduces the idea, the next page explains the commitment and each following screen asks for one decision. Preview labels are intentional. The public site makes no promises about bookings, admission or timing.
+**Full-screen moments (preserved).** The introduction, “Good to meet you, {name}.”, the referral acknowledgement and the receipt with its Submitted · Review · Decision timeline keep the app's character: blue light, serif reveal, Orbit, a full-width action. The contrast between these moments and the quiet form is intentional.
 
-## Tokens and layout
+**Review room.** A denser, functional layout with its own stylesheet ([app/admin/admin.css](../app/admin/admin.css)): status tabs with counts, filters, a tabular list, a detail view with a sticky private-review panel, history and a two-step deletion.
 
-- Canvas #09090B, landing #06070B, surface #19191C, ink #FAFAFA, body #ACACB3, secondary #94949E, errors #FF9E8C. Use blue for selection, focus and brand light.
-- Use Apple system sans, Segoe UI or Arial for interaction. Use ui-serif, New York, Georgia or Times for editorial moments. Form titles 31–41 px, body 17 px, text inputs 18 px, secondary labels 14–15 px.
-- Use 22 px minimum phone gutters and a 580 px maximum application column. Controls have 16 px corners, grouped lists 20 px, navigation buttons 50 px diameter. Keep interactive targets at least 44 px. Avoid fixed content heights.
-- The landing uses the small viewport height. Questions use dynamic height, safe-area padding, a sticky action with a fade and a non-sticky action on short screens. Long content scrolls normally. Native fields expose email, telephone, name and locality autofill.
-- Draw the ring once and settle the point. Transitions never block the primary action. Disable animation under reduced motion. Keep focus on the new question, provide explicit error text and use real checkboxes and radio buttons.
+## Tokens
 
-Compare [desktop](screenshots/chrome-home.png), [phone](screenshots/iphone-home.png), [introduction](screenshots/iphone-intro.png), [selection](screenshots/iphone-question.png), [review](screenshots/iphone-review.png) and [receipt](screenshots/iphone-received.png). These are test renders.
+| Group | Values |
+| --- | --- |
+| Spacing | 4 · 8 · 12 · 16 · 20 · 24 · 32 · 44 px (`--s1`…`--s8`); page gutter `clamp(24px, 3.2vw, 56px)` |
+| Radii | Fields 18, cards 20, buttons fully rounded |
+| Targets | At least 44 px for every control |
+| Inputs | At least 16 px text so iOS never zooms |
+| Motion | press 160 ms · quick 240 ms · standard 380 ms · emphasized 500 ms · reveal 900 ms · orbit 1.1 s; easing `cubic-bezier(.32,.72,0,1)` (critically damped) |
+
+## Motion
+
+- Questions enter with opacity and a few pixels of rise, staggered in reading order. No horizontal slides, no springs.
+- Serif statements reveal word by word; screen readers get the full sentence once.
+- **Landing → application.** A React `<ViewTransition>` carries the Orbit from the landing emblem into the introduction (640 ms) while the landing fades out and the introduction fades in. The Orbit does not redraw on arrival. Browsers without view transitions simply show the next page.
+- **Reduce Motion.** All movement becomes short opacity fades; delays are zeroed; the Orbit, ambient light and spinners are static; the page transition keeps its crossfade without travel.
+- Reduced transparency and increased contrast are honoured.
+
+## Platform details
+
+- `viewport-fit=cover` with safe-area padding; `svh` for the landing, `dvh` for the flow; `interactive-widget=resizes-content` so the keyboard resizes the layout.
+- Hover styles only on `(hover: hover) and (pointer: fine)`; no tap highlight; `touch-action: manipulation` on controls.
+- Each question is its own browser-history entry: Back (including the iOS edge swipe and Instagram's back arrow) moves between questions without reloading. After sending, Back leaves the flow.
+- Drafts stay in this tab's session storage for 24 hours.
+
+## Screenshots
+
+Current renders (fictional data): [desktop](screenshots/chrome-home.png) and [phone](screenshots/iphone-home.png) landing, [introduction](screenshots/iphone-intro.png), [greeting](screenshots/iphone-greeting.png), [selection](screenshots/iphone-selection.png), [written answer](screenshots/iphone-written.png), [referral](screenshots/iphone-referral.png), [contact](screenshots/iphone-contact.png), [review](screenshots/iphone-review.png), [receipt](screenshots/iphone-received.png), [dashboard](screenshots/chrome-dashboard.png) and [detail](screenshots/chrome-detail.png). Before/after comparisons are in [screenshots/compare](screenshots/compare); Codex's originals are in [screenshots/before](screenshots/before). Regenerate with `CAPTURE=1` during the browser tests (see the README).

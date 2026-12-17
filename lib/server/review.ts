@@ -33,12 +33,13 @@ export async function execute(actor: string, command: Command) {
       }
       default: {
         const f = command.filters;
-        const where = sql`where (strpos(lower("fullName"),lower(${f.search}))>0 or strpos(email,lower(${f.search}))>0)
+        // Every filter except status: the status tabs show counts for the current search.
+        const scope = sql`where (strpos(lower("fullName"),lower(${f.search}))>0 or strpos(email,lower(${f.search}))>0)
      and strpos(lower(city||', '||country),lower(${f.location}))>0
-     ${f.status ? sql`and status=${f.status}` : sql``}
      ${f.industry ? sql`and industries @> array[${f.industry}]::text[]` : sql``}
      ${f.role ? sql`and role=${f.role}` : sql``}
      ${f.source ? sql`and source=${f.source}` : sql``}`;
+        const where = sql`${scope} ${f.status ? sql`and status=${f.status}` : sql``}`;
         if (command.action === "export") {
           const rows = await sql<
             { entry: Application }[]
@@ -46,13 +47,17 @@ export async function execute(actor: string, command: Command) {
 
           return { status: 200, file: csv(rows.map((row) => row.entry)) };
         }
-        const [{ total }] =
-          await sql`select count(*)::int as total from intake.applications ${where}`;
+        const byStatus =
+          await sql`select status::text as status,count(*)::int as count from intake.applications ${scope} group by status`;
+        const total = f.status
+          ? (byStatus.find((r) => r.status === f.status)?.count ?? 0)
+          : byStatus.reduce((sum, r) => sum + r.count, 0);
         const distribution =
           await sql`select interest,count(*)::int as count from intake.applications,unnest(benefits) as interest ${where} group by interest order by count desc, interest`;
         const items =
-          await sql`select id,"fullName",email,city,country,role,status,created_at from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
-        return { status: 200, data: { items, total, distribution } };
+          await sql`select id,"fullName",email,city,country,role,status,source,created_at from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
+        const counts = Object.fromEntries(byStatus.map((r) => [r.status, r.count]));
+        return { status: 200, data: { items, total, distribution, counts } };
       }
     }
   });

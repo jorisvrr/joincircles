@@ -28,6 +28,12 @@ The server binds the verified UUID with transaction-local set_config. RLS uses i
 
 A review locks the version read, adds history and updates status atomically. Stale edits and deletes fail. Records are rendered as text, including links. Filters are bound values. CSV omits internal digests, request IDs and private notes. It quotes cells, doubles quotes, normalises line breaks and protects formula prefixes using a tab. Use text import and disable formula evaluation when opening exports. CSV sanitisation cannot control every spreadsheet program or subsequent re-save.
 
+The queue query computes per-status counts over the same filters (everything except the status itself) in one grouped, parameterised statement, so the tabs and the total always agree with the list. A password that is valid in Supabase but not on the allowlist is signed out at Supabase immediately after the refusal, so no usable session is left behind.
+
+## HTTP headers and indexing
+
+Every response carries a strict Content-Security-Policy (`default-src 'self'`, no framing, no plugins), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy`, `Strict-Transport-Security` (two years, subdomains), `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`. /admin and /api always send `X-Robots-Tag: noindex, nofollow`; previews and local builds send it on every page, render `noindex` meta tags and serve a robots.txt that disallows everything. Only the production deployment is indexable, and its sitemap lists `/`, `/apply` and `/privacy` only. Residual risk: Next.js needs `'unsafe-inline'` for scripts unless every page is rendered per request with a nonce; with no third-party scripts and React's escaping this is accepted for now.
+
 ## Backups and recovery
 
 Use a restricted operator machine, owner session connection with TLS verification and a password manager or protected pgpass. Outside the checkout, run pg_dump --format=custom --schema=intake --no-owner against the session connection. Encrypt immediately with an approved backup tool, restrict access and store off-site. On Free, schedule this independently, ideally daily while intake is open. Proposed expiry is 30 days. A dump includes private records and notes. CSV cannot restore the database.

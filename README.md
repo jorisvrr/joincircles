@@ -1,11 +1,13 @@
 # Circles
 
-The public entrance to Circles. The website collects applications for human review. The native app, identities and commercial services remain separate.
+**circles** — Life, well connected. The public entrance at [joincircles.vip](https://joincircles.vip) ([@circles.private](https://www.instagram.com/circles.private/)). The website collects membership applications for human review. The native app, identities and concierge services remain separate.
 
-- `/` shows the Orbit and early membership introduction.
-- `/apply` includes the introduction, 14 question groups, editable review and receipt.
-- `/privacy` explains collection and rights. The text is a draft pending operator approval.
-- `/admin` is the reviewer sign-in. Records are fetched only after authorisation.
+- `/` is the brand page: the Orbit, “Life, well connected.” and one invitation to apply.
+- `/apply` holds the introduction, 14 questions with two personal interludes, an editable review and the receipt. While applications are closed in production it says so and links to Instagram.
+- `/privacy` explains collection and rights. On the public site it shows a holding text until the notice is approved.
+- `/admin` is the founders' review room. Records are fetched only after sign-in and allowlist authorisation.
+
+Brand values (name, tagline, description, domain, Instagram) live in [lib/site.ts](lib/site.ts). Change them there and every page, metadata tag, robots rule and sitemap entry follows.
 
 ## Run locally
 
@@ -17,7 +19,7 @@ cp .env.example .env.local
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Open [localhost](http://127.0.0.1:3000). With blank credentials you can explore the form through review. The submit button stays disabled. For working storage and sign-in use a separate development database and Auth project following [Deployment](docs/DEPLOYMENT.md), with DATA_ENV=development and INTAKE=test. Use fictional details only. Do not copy production data into development.
+Open [localhost](http://127.0.0.1:3000). With blank credentials you can explore the form through review; the submit button stays disabled and the pages are marked as a preview. For working storage and sign-in use a separate development database and Auth project following [Deployment](docs/DEPLOYMENT.md), with DATA_ENV=development and INTAKE=test. Use fictional details only. Do not copy production data into development.
 
 The app uses Next.js App Router, React, TypeScript, CSS, Zod, Postgres.js and the Supabase Auth HTTP API. The lockfile pins the dependency tree. No design tool, external font, AI service or payment account is required.
 
@@ -45,10 +47,10 @@ npm run e2e
 docker stop circles-test
 ```
 
-Run in a fresh shell and close it afterwards. On Linux, add --with-deps to the Playwright install. Ports 3381 and 3382 must be free. Set CAPTURE=1 during the tests to regenerate screenshots using the fictional test data and example Instagram destination. The local Auth protocol fixture is test-only. Never deploy it. The same setup runs in [GitHub Actions](.github/workflows/checks.yml) with a PostgreSQL service.
+Run in a fresh shell and close it afterwards. On Linux, add --with-deps to the Playwright install. Ports 3381 and 3382 must be free. Set CAPTURE=1 during the tests to regenerate the screenshots in docs/screenshots from the fictional test data. The local Auth protocol fixture is test-only. Never deploy it. The same setup runs in [GitHub Actions](.github/workflows/checks.yml) with a PostgreSQL service.
 
 ## Handover
 
-[Final brief](docs/FINAL_BRIEF.md) · [Design](docs/DESIGN_SYSTEM.md) · [Database and security](docs/BACKEND.md) · [Deployment](docs/DEPLOYMENT.md) · [Operations](docs/OPERATIONS.md)
+[Final brief](docs/FINAL_BRIEF.md) · [Refinement report](docs/REFINEMENT_REPORT.md) · [Design](docs/DESIGN_SYSTEM.md) · [Database and security](docs/BACKEND.md) · [Deployment and launch](docs/DEPLOYMENT.md) · [Operations and review room](docs/OPERATIONS.md)
 
-Production collection is closed by default. Keep automatic main deployments disabled until the founder approves launch.
+Merging into `main` deploys production on Vercel. Applications stay closed until the production database, privacy details and `INTAKE=live` are configured — see [Deployment](docs/DEPLOYMENT.md).
