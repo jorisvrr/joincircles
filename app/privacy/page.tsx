@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { NOTICE } from "@/lib/application";
+import { connection } from "next/server";
+export const metadata = { title: "Circles — Application privacy" };
+export default async function Privacy() {
+  await connection();
+  const email = process.env.PRIVACY_EMAIL;
+  return (
+    <main className="prose">
+      <Link href="/">‹ Circles</Link>
+      <h1>Application privacy</h1>
+      <p>
+        Version {NOTICE}
+        {process.env.PRIVACY_APPROVED === "yes"
+          ? ""
+          : " · Draft for review. Please use fictional information only."}
+      </p>
+      <h2>Who looks after your information?</h2>
+      <p>
+        {process.env.PRIVACY_CONTROLLER ||
+          "Circles (legal controller to be confirmed)"}
+        , {process.env.PRIVACY_ADDRESS || "contact address pending"}. Contact
+        the administrator at{" "}
+        {email ? (
+          <a href={"mailto:" + email}>{email}</a>
+        ) : (
+          "the privacy email address to be confirmed before launch"
+        )}
+        .
+      </p>
+      <h2>Your application</h2>
+      <p>
+        We ask for your name, city and country, email, work, interests, travel
+        preferences, how you found us, what you’re looking for and what you
+        could contribute. We need the required answers to consider your request
+        for membership and contact you. We do this to take steps at your request
+        before a possible membership agreement.
+      </p>
+      <p>
+        You can skip links, social profiles, WhatsApp, referral details and
+        extra comments. If you give a WhatsApp number, we may use it to contact
+        you about the application. Please avoid sensitive details and use a
+        referral code where possible.
+      </p>
+      <p>
+        Authorised reviewers read submissions, may visit links you provide and
+        keep private notes and decisions. No automated ranking or decision takes
+        place. We rely on our legitimate interests in consistent review,
+        understanding referrals and preventing abuse. A referrer’s name or code
+        comes from the applicant. We use it only as context for review.
+      </p>
+      <p>
+        We only send news with your separate consent. You can withdraw it at any
+        time by email without affecting earlier processing or your application.
+      </p>
+      <h2>Storage and access</h2>
+      <p>
+        Draft answers stay in this tab’s session storage. We restore drafts for
+        up to 24 hours after editing. Close the tab or discard your draft on the
+        review screen to clear it. Submission clears the draft. Hosting and
+        security systems process technical data such as your IP address. A keyed
+        digest used to limit requests expires after 15 minutes and is removed on
+        subsequent traffic.
+      </p>
+      <p>
+        Vercel hosts the site and Supabase provides the database and
+        administrator authentication. We plan to use EU regions. For processing
+        outside the EEA we require an adequacy decision or appropriate
+        safeguards such as EU standard contractual clauses. Contact us for
+        details or a copy of the safeguards. Visiting external links is subject
+        to those sites’ policies.
+      </p>
+      <p>
+        We plan to delete applications, notes and preferences within 12 months
+        of submission, or sooner if no longer necessary. Encrypted backup copies
+        expire within a further 30 days. Any future member account is a separate
+        process.
+      </p>
+      <h2>Your choices</h2>
+      <p>
+        Email us to withdraw an application, request access, correction,
+        erasure, restriction or portability, or object to processing based on
+        legitimate interests. These rights depend on your circumstances. We may
+        need to verify your identity. You can complain to your local data
+        protection authority or the{" "}
+        <a href="https://autoriteitpersoonsgegevens.nl/">
+          Dutch Autoriteit Persoonsgegevens
+        </a>
+        .
+      </p>
+    </main>
+  );
+}

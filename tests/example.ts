@@ -1,0 +1,42 @@
+import {
+  FORM,
+  NOTICE,
+  roles,
+  industries,
+  travel,
+  sources,
+  benefits,
+  type Submission,
+} from "../lib/application";
+export function example(): Submission {
+  return {
+    formVersion: FORM,
+    noticeVersion: NOTICE,
+    acknowledged: true,
+    requestId: crypto.randomUUID(),
+    companyFax: "",
+    marketing: false,
+    answers: {
+      role: roles[0],
+      industries: [industries[2]],
+      projects: "Making a typeface",
+      website: "",
+      workNote: "",
+      fullName: "River Example",
+      instagram: "",
+      linkedin: "",
+      social: "",
+      city: "Delft",
+      country: "Netherlands",
+      travel: travel[1],
+      source: sources[0],
+      referral: "TEST",
+      motivation: "Meet type designers",
+      benefits: [benefits[2]],
+      contribution: "Printing knowledge",
+      email: "river@example.invalid",
+      whatsapp: "",
+      comments: "=1+1",
+    },
+  };
+}

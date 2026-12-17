@@ -1,0 +1,59 @@
+import "server-only";
+import { db } from "./database";
+import type { Application, Command } from "../review";
+import { csv } from "../review";
+import { environment } from "./config";
+export async function execute(actor: string, command: Command) {
+  return db().begin(async (sql) => {
+    await sql`select set_config('circles.reviewer',${actor},true)`;
+    const [access] =
+      await sql`select intake.reviewer() as reviewer, intake.matches_environment(${environment()}) as matches`;
+    if (!access.matches || access.reviewer !== actor) return { status: 403 };
+    switch (command.action) {
+      case "login":
+      case "logout":
+        return { status: 200 };
+      case "detail": {
+        const [app] =
+          await sql`select (to_jsonb(a)-'fingerprint'-'request_id') || jsonb_build_object('version',to_jsonb(updated_at)) as record from intake.applications a where id=${command.id}`;
+        if (!app) return { status: 404 };
+        const history =
+          await sql`select * from intake.history where application_id=${command.id} order by created_at desc`;
+        return { status: 200, data: { app: app.record, history } };
+      }
+      case "review": {
+        const [result] =
+          await sql`select intake.review(${command.id},${command.version},${command.status},${command.note}) as ok`;
+        return { status: result.ok ? 200 : 409 };
+      }
+      case "delete": {
+        const result =
+          await sql`delete from intake.applications where id=${command.id} and updated_at=${command.version} returning id`;
+        return { status: result.length ? 200 : 409 };
+      }
+      default: {
+        const f = command.filters;
+        const where = sql`where (strpos(lower("fullName"),lower(${f.search}))>0 or strpos(email,lower(${f.search}))>0)
+     and strpos(lower(city||', '||country),lower(${f.location}))>0
+     ${f.status ? sql`and status=${f.status}` : sql``}
+     ${f.industry ? sql`and industries @> array[${f.industry}]::text[]` : sql``}
+     ${f.role ? sql`and role=${f.role}` : sql``}
+     ${f.source ? sql`and source=${f.source}` : sql``}`;
+        if (command.action === "export") {
+          const rows = await sql<
+            { entry: Application }[]
+          >`select (to_jsonb(a)-'fingerprint'-'request_id') as entry from intake.applications a ${where} order by created_at desc,id limit 150 offset ${command.batch * 150}`;
+
+          return { status: 200, file: csv(rows.map((row) => row.entry)) };
+        }
+        const [{ total }] =
+          await sql`select count(*)::int as total from intake.applications ${where}`;
+        const distribution =
+          await sql`select interest,count(*)::int as count from intake.applications,unnest(benefits) as interest ${where} group by interest order by count desc, interest`;
+        const items =
+          await sql`select id,"fullName",email,city,country,role,status,created_at from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
+        return { status: 200, data: { items, total, distribution } };
+      }
+    }
+  });
+}
