@@ -1,11 +1,12 @@
 # Circles
 
-**circles** — Life, well connected. The public entrance at [joincircles.vip](https://joincircles.vip) ([@circles.private](https://www.instagram.com/circles.private/)). The website collects membership applications for human review. The native app, identities and concierge services remain separate.
+**circles** — Life, well connected. The public entrance at [joincircles.vip](https://joincircles.vip) ([@circles.private](https://www.instagram.com/circles.private/)) and, on the `claude/platform` branch, the member platform: a mobile-first web app and installable PWA on Supabase (Auth, Realtime, Storage, Postgres with row-level security). The native iOS app stays a separate project.
 
 - `/` is the brand page: the Orbit, “Life, well connected.” and one invitation to apply.
 - `/apply` holds the introduction, 14 questions with two personal interludes, an editable review and the receipt. While applications are closed in production it says so and links to Instagram.
 - `/privacy` explains collection and rights. On the public site it shows a holding text until the notice is approved.
-- `/admin` is the founders' review room. Records are fetched only after sign-in and allowlist authorisation.
+- `/admin` is the founder dashboard: applications, invitations, members, the concierge queue, reports and gatherings, and aggregate figures. Every change is audited; members' messages are never shown.
+- `/today`, `/network`, `/concierge`, `/plans`, `/search`, `/messages`, `/gatherings`, `/notifications`, `/people/@handle` and `/account` are the member platform, closed unless the platform is configured ([Architecture](docs/ARCHITECTURE.md)). `/join/…` opens an invitation.
 
 Brand values (name, tagline, description, domain, Instagram) live in [lib/site.ts](lib/site.ts). Change them there and every page, metadata tag, robots rule and sitemap entry follows.
 
@@ -32,22 +33,20 @@ npm run typecheck
 npm run start -- -H 127.0.0.1
 ```
 
-For browser integration tests, stop the server above and use a **new disposable local PostgreSQL 17 cluster** with psql, OpenSSL and Bash. The suite clears its test tables, tests permissions and changes grants. Never use a shared database. The example uses Docker for isolation. The output log about storage being unavailable is expected during the forced write failure.
+For the database and browser tests use the **local Supabase stack** only (Docker, the Supabase CLI, psql and OpenSSL). The suites create fabricated people, change grants and clear test tables. Never point them at a hosted or shared project: the setup script refuses anything but 127.0.0.1.
 
 ```bash
-export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=postgres PGDATABASE=postgres
-export PGPASSWORD="$(openssl rand -hex 24)"
-docker run --name circles-test --rm -d -e POSTGRES_PASSWORD="$PGPASSWORD" -p 127.0.0.1:55432:5432 postgres:17
-until pg_isready -q; do sleep 1; done
-for f in supabase/migrations/*.sql; do psql -X -v ON_ERROR_STOP=1 -f "$f"; done
-source tests/local-env.sh
+supabase start -x edge-runtime,logflare,vector,imgproxy,supavisor,studio,postgres-meta
+supabase db reset                 # a clean database with every migration applied
+npm run test:db                   # row-level security and staff functions, in rolled-back transactions
+source tests/local-env.sh         # throwaway keys and passwords, the fictional founder, VAPID keys
 node node_modules/@playwright/test/cli.js install chromium webkit --only-shell
 npm run build
-npm run e2e
-docker stop circles-test
+npm run e2e                       # Chromium desktop and WebKit iPhone
+supabase stop
 ```
 
-Run in a fresh shell and close it afterwards. On Linux, add --with-deps to the Playwright install. Ports 3381 and 3382 must be free. Set CAPTURE=1 during the tests to regenerate the screenshots in docs/screenshots from the fictional test data. The local Auth protocol fixture is test-only. Never deploy it. The same setup runs in [GitHub Actions](.github/workflows/checks.yml) with a PostgreSQL service.
+Run it in a fresh shell and close it afterwards; run `supabase db reset` again before repeating `source tests/local-env.sh`. On Linux add --with-deps to the Playwright install. Port 3381 must be free. Invitation and sign-in emails land in the local Mailpit inbox at http://127.0.0.1:54324. Set CAPTURE=1 to regenerate the screenshots in docs/screenshots from fictional data. [GitHub Actions](.github/workflows/checks.yml) runs the same steps. Details are in [Testing](docs/TESTING.md).
 
 ## Handover
 

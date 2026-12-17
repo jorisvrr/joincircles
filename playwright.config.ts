@@ -4,14 +4,11 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   workers: 1,
   timeout: 60000,
-  use: { baseURL: "http://127.0.0.1:3381", reducedMotion: "reduce" },
-  webServer: [
-    { command: "node tests/auth.mjs", port: 3382 },
-    {
-      command: "npm run start -- -H 127.0.0.1 -p 3381",
-      url: "http://127.0.0.1:3381",
-    },
-  ],
+  use: { baseURL: "http://127.0.0.1:3381", reducedMotion: "reduce", actionTimeout: 15000, navigationTimeout: 20000 },
+  webServer: {
+    command: "npm run start -- -H 127.0.0.1 -p 3381",
+    url: "http://127.0.0.1:3381",
+  },
   projects: [
     {
       name: "chrome",

@@ -732,7 +732,7 @@ test("invitations: only approved applications, single use, the invited email onl
     const [{ email }] = await asStaff(
       tx,
       ids.founder,
-      () => tx`select admin.invitable(${app.id}) as email`,
+      () => tx`select admin.invitable(${app.id}) ->> 'email' as email`,
     );
     assert.equal(email, "fern@example.test");
     const fern = uuid();
@@ -741,15 +741,25 @@ test("invitations: only approved applications, single use, the invited email onl
       tx,
       ids.founder,
       () =>
-        tx`select admin.record_invitation(${app.id}, ${fern}, now() + interval '1 day') as n`,
+        tx`select admin.record_invitation(${app.id}, ${fern}, now() + interval '30 days', ${"a".repeat(64)}) as n`,
     );
     assert.ok(n.n > 1, "never number 1");
+    // The link opens the invitation, for seven days at most, and staff never see its hash.
+    const [open] = await tx`select admin.open_invitation(${"a".repeat(64)}) as o`;
+    assert.equal(open.o.email, "fern@example.test");
+    assert.ok(new Date(open.o.expires_at).getTime() <= Date.now() + 7 * 86_400_000 + 60_000);
+    const [none] = await tx`select admin.open_invitation(${"b".repeat(64)}) as o`;
+    assert.equal(none.o, null);
+    const [record] = await asStaff(tx, ids.founder, () => tx`select admin.member(${fern}) as m`);
+    assert.equal(JSON.stringify(record.m).includes("a".repeat(64)), false);
     const [a] = await as(
       tx,
       { id: fern },
       () => tx`select public.activate() as s`,
     );
     assert.equal(a.s, "onboarding");
+    const [used] = await tx`select admin.open_invitation(${"a".repeat(64)}) as o`;
+    assert.equal(used.o, null, "a used link opens nothing");
     await rejects(
       as(tx, { id: fern }, () => tx`select public.activate()`).then(() => {
         throw new Error("second use is a no-op");
@@ -773,3 +783,11 @@ test("invitations: only approved applications, single use, the invited email onl
     );
     assert.equal(done.s, "active");
   }));
+
+test("functions that write are volatile, so PostgREST doesn't run them read-only", async () => {
+  const writers = await sql`
+    select n.nspname || '.' || p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private', 'admin') and p.provolatile <> 'v'
+      and p.prosrc ~* '\\m(insert|update|delete)\\M|throttle\\(|notify\\('`;
+  assert.deepEqual(writers.map((w) => w.name), []);
+});

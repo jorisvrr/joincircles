@@ -289,7 +289,7 @@ test("application, validation, recovery and private review", async ({
   await expect(
     page.getByText("Follow up in spring", { exact: true }),
   ).toBeVisible();
-  await button("Applications");
+  await page.getByRole("article").getByRole("button", { name: "Applications" }).click();
   await expect(tab("Waitlisted 1")).toBeVisible();
   /* The Received tab is still selected, so the waitlisted application has left it. */
   await expect(page.getByText("No matches")).toBeVisible();
