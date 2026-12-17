@@ -136,6 +136,8 @@ create table admin.invitations (
   member_id uuid not null references public.members on delete cascade,
   application_id uuid,
   email text not null,
+  -- SHA-256 of the single-use token in the invitation link; the token itself is never stored.
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
   created_by uuid not null,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
@@ -509,9 +511,11 @@ create table public.notifications (
   subject_id uuid,
   link text not null default '/today' check (link ~ '^/[a-z0-9/_@.-]*$'),
   created_at timestamptz not null default now(),
-  read_at timestamptz
+  read_at timestamptz,
+  pushed_at timestamptz
 );
 create index on public.notifications (recipient, created_at desc);
+create index on public.notifications (created_at) where pushed_at is null;
 
 create table public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
@@ -927,8 +931,9 @@ begin
   return 'active';
 end $$;
 
+-- Volatile, not stable: the rate limit writes, and PostgREST runs stable functions read-only.
 create function public.handle_available(candidate text) returns text
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 declare h text := lower(ltrim(btrim(candidate), '@')); holder int; mine int; owner uuid;
 begin
   if private.status(auth.uid()) not in ('onboarding', 'active') then return 'unavailable'; end if;
@@ -1021,6 +1026,14 @@ end $$;
 create function public.unblock_member(target uuid) returns void
 language sql security definer set search_path = '' as $$
   delete from public.blocks where blocker = auth.uid() and blocked = target
+$$;
+
+-- The members this member has blocked, by name: only their own list.
+create function public.my_blocks() returns table (member_id uuid, full_name text, handle text, created_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select b.blocked, p.full_name, p.handle, b.created_at from public.blocks b
+  join public.profiles p on p.member_id = b.blocked
+  where b.blocker = auth.uid() order by b.created_at desc
 $$;
 
 create function public.report(kind text, target uuid, reason text, note text default '') returns uuid
@@ -1411,7 +1424,7 @@ grant insert (plan_id, position, starts_at, title, details, location),
 
 grant execute on function public.activate(), public.complete_profile(), public.handle_available(text),
   public.request_connection(uuid, text), public.respond_connection(uuid, boolean), public.remove_connection(uuid),
-  public.block_member(uuid), public.unblock_member(uuid), public.report(text, uuid, text, text),
+  public.block_member(uuid), public.unblock_member(uuid), public.my_blocks(), public.report(text, uuid, text, text),
   public.send_message(uuid, text, uuid), public.start_conversation(uuid, text, uuid),
   public.respond_request(uuid, boolean), public.edit_message(uuid, text), public.delete_message(uuid),
   public.mark_read(uuid), public.inbox(), public.unread_messages(), public.gathering_places(uuid),

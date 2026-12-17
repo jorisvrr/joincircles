@@ -62,7 +62,7 @@ begin
     'member', to_jsonb(m) || jsonb_build_object('email', u.email, 'last_sign_in_at', u.last_sign_in_at),
     'profile', jsonb_build_object('full_name', p.full_name, 'handle', p.handle, 'headline', p.headline,
       'city', p.city, 'country', p.country),
-    'invitations', coalesce((select jsonb_agg(to_jsonb(i) - 'member_id' order by i.created_at desc)
+    'invitations', coalesce((select jsonb_agg(to_jsonb(i) - 'member_id' - 'token_hash' order by i.created_at desc)
       from admin.invitations i where i.member_id = m.id), '[]'),
     'history', coalesce((select jsonb_agg(jsonb_build_object('action', a.action, 'note', a.note,
       'created_at', a.created_at) order by a.created_at desc) from admin.actions a where a.target_member = m.id), '[]'),
@@ -85,22 +85,23 @@ end $$;
 
 -- Checks that an application may be invited; returns its email. Called before the server asks
 -- Supabase Auth for an invitation link, so nothing is created for an application that isn't approved.
-create function admin.invitable(app uuid) returns text
+create function admin.invitable(app uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare a record;
+declare a record; existing uuid;
 begin
   perform admin.require();
   select id, email, status into a from intake.applications where id = app;
   if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
   if a.status <> 'Approved' then raise exception 'Approve the application first' using errcode = '42501'; end if;
-  if exists (select 1 from public.members m where m.application_id = app and m.status <> 'invited') then
+  select id into existing from auth.users where lower(email) = lower(a.email);
+  if exists (select 1 from public.members m where (m.application_id = app or m.id = existing) and m.status <> 'invited') then
     raise exception 'Already a member' using errcode = '23505';
   end if;
-  return a.email;
+  return jsonb_build_object('email', a.email, 'user', existing);
 end $$;
 
 -- Records an invitation once Supabase Auth has created (or found) the user and issued the link.
-create function admin.record_invitation(app uuid, auth_user uuid, expires timestamptz) returns int
+create function admin.record_invitation(app uuid, auth_user uuid, expires timestamptz, token_hash text) returns int
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := admin.require(); a record; m public.members;
 begin
@@ -117,12 +118,24 @@ begin
       values (auth_user, left(a.full_name, 120), left(a.city, 80), left(a.country, 80));
   end if;
   update admin.invitations set revoked_at = now() where member_id = auth_user and accepted_at is null and revoked_at is null;
-  insert into admin.invitations (member_id, application_id, email, created_by, expires_at)
-    values (auth_user, app, a.email, me, least(expires, now() + interval '7 days'));
+  insert into admin.invitations (member_id, application_id, email, token_hash, created_by, expires_at)
+    values (auth_user, app, a.email, token_hash, me, least(expires, now() + interval '7 days'));
   perform admin.log(case when m.invited_at < now() - interval '1 second' then 'member.reinvited' else 'member.invited' end,
     auth_user, 'application', app, '');
   return m.number;
 end $$;
+
+-- The open invitation behind a link, for the server before anyone is signed in. It needs the hash of
+-- a token only the invited person was sent; it returns nothing for a used, revoked or expired one.
+create function admin.open_invitation(token text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('email', i.email, 'name', coalesce(nullif(p.preferred_name, ''), split_part(p.full_name, ' ', 1)),
+      'expires_at', i.expires_at)
+  from admin.invitations i
+  join public.members m on m.id = i.member_id and m.status = 'invited'
+  join public.profiles p on p.member_id = m.id
+  where i.token_hash = token and i.accepted_at is null and i.revoked_at is null and i.expires_at > now()
+$$;
 
 create function admin.revoke_invitation(member uuid) returns void
 language plpgsql security definer set search_path = '' as $$

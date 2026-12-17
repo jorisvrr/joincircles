@@ -27,6 +27,96 @@ export const empty: Filters = {
   status: "",
 };
 const target = { id: z.uuid(), version: z.string().datetime({ offset: true }) };
+
+/* ── The member platform: membership, community, concierge and figures ── */
+const words = (max: number) => z.string().trim().max(max).regex(/^[^\0]*$/);
+const required = (max: number) => words(max).min(1);
+const when = z.union([z.literal(""), z.string().datetime({ offset: true })]);
+export const memberStatuses = ["invited", "onboarding", "active", "suspended", "revoked"] as const;
+export const conciergeStatuses = [
+  "submitted",
+  "under_review",
+  "awaiting_member",
+  "confirmed",
+  "completed",
+  "cancelled",
+] as const;
+export const reportStatuses = ["open", "reviewing", "actioned", "dismissed"] as const;
+/** Commands that act on the platform. They need a staff role; the intake commands need a reviewer. */
+export const staffActions = [
+  "whoami",
+  "overview",
+  "history",
+  "invitation",
+  "invite",
+  "revoke-invitation",
+  "members",
+  "member",
+  "member-status",
+  "reports",
+  "resolve-report",
+  "remove-content",
+  "gatherings",
+  "cancel-gathering",
+  "concierge",
+  "concierge-request",
+  "concierge-reply",
+  "concierge-status",
+  "concierge-propose",
+  "concierge-withdraw",
+  "concierge-note",
+] as const;
+const staffCommands = [
+  z.strictObject({ action: z.literal("whoami") }),
+  z.strictObject({ action: z.literal("overview") }),
+  z.strictObject({ action: z.literal("history"), page: z.int().min(0).max(10000) }),
+  z.strictObject({ action: z.literal("invitation"), id: z.uuid() }),
+  z.strictObject({ action: z.literal("invite"), id: z.uuid() }),
+  z.strictObject({ action: z.literal("revoke-invitation"), member: z.uuid() }),
+  z.strictObject({
+    action: z.literal("members"),
+    search: words(120),
+    status: z.union([z.literal(""), z.enum(memberStatuses)]),
+    page: z.int().min(0).max(10000),
+  }),
+  z.strictObject({ action: z.literal("member"), member: z.uuid() }),
+  z.strictObject({
+    action: z.literal("member-status"),
+    member: z.uuid(),
+    change: z.enum(["suspend", "reinstate", "revoke"]),
+    note: required(2000),
+  }),
+  z.strictObject({ action: z.literal("reports"), status: z.union([z.literal(""), z.enum(reportStatuses)]) }),
+  z.strictObject({
+    action: z.literal("resolve-report"),
+    report: z.uuid(),
+    outcome: z.enum(["reviewing", "actioned", "dismissed"]),
+    note: words(1000),
+  }),
+  z.strictObject({ action: z.literal("remove-content"), report: z.uuid(), note: required(1000) }),
+  z.strictObject({ action: z.literal("gatherings"), upcoming: z.boolean() }),
+  z.strictObject({ action: z.literal("cancel-gathering"), gathering: z.uuid(), note: required(500) }),
+  z.strictObject({ action: z.literal("concierge"), status: z.union([z.literal(""), z.enum(conciergeStatuses)]) }),
+  z.strictObject({ action: z.literal("concierge-request"), request: z.uuid() }),
+  z.strictObject({ action: z.literal("concierge-reply"), request: z.uuid(), body: required(4000) }),
+  z.strictObject({
+    action: z.literal("concierge-status"),
+    request: z.uuid(),
+    status: z.enum(conciergeStatuses),
+    note: words(1000),
+  }),
+  z.strictObject({
+    action: z.literal("concierge-propose"),
+    request: z.uuid(),
+    title: required(120),
+    details: words(2000),
+    starts: when,
+    ends: when,
+    location: words(200),
+  }),
+  z.strictObject({ action: z.literal("concierge-withdraw"), proposal: z.uuid() }),
+  z.strictObject({ action: z.literal("concierge-note"), request: z.uuid(), body: required(2000) }),
+] as const;
 export const commands = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("login"),
@@ -60,6 +150,7 @@ export const commands = z.discriminatedUnion("action", [
     ...target,
     confirm: z.literal("DELETE"),
   }),
+  ...staffCommands,
 ]);
 export type Command = z.output<typeof commands>;
 export type Application = Answers & {

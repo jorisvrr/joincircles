@@ -673,6 +673,302 @@
     gap: var(--s2);
   }
 }
+/* ───────────────────────── Platform sections ───────────────────────── */
+.sections {
+  display: flex;
+  gap: 2px;
+  margin-left: var(--s4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sections::-webkit-scrollbar {
+  display: none;
+}
+.sections button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--secondary);
+  font-size: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sections button[aria-current="page"] {
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+.pill[data-tone="active"],
+.pill[data-tone="confirmed"],
+.pill[data-tone="completed"],
+.pill[data-tone="actioned"] {
+  color: #8fdba8;
+  background: rgb(143 219 168 / 0.12);
+}
+.pill[data-tone="invited"],
+.pill[data-tone="onboarding"],
+.pill[data-tone="under_review"],
+.pill[data-tone="reviewing"] {
+  color: var(--blue);
+  background: rgb(122 162 255 / 0.14);
+}
+.pill[data-tone="submitted"],
+.pill[data-tone="open"],
+.pill[data-tone="awaiting_member"] {
+  color: #f2c879;
+  background: rgb(242 200 121 / 0.12);
+}
+.pill[data-tone="suspended"],
+.pill[data-tone="revoked"],
+.pill[data-tone="cancelled"] {
+  color: var(--error);
+  background: rgb(255 158 140 / 0.12);
+}
+.record {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1.3fr) 14px;
+  gap: var(--s4);
+  align-items: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  color: var(--secondary);
+}
+.record.static {
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto;
+}
+.record .name {
+  display: grid;
+  min-width: 0;
+}
+.record .name strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.record .name .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record > svg {
+  color: var(--tertiary);
+}
+button.record:active {
+  background: var(--surface);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.record:hover {
+    background: rgb(255 255 255 / 0.035);
+  }
+  .sections button:not([aria-current="page"]):hover {
+    color: var(--ink);
+  }
+}
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+.cards .card {
+  gap: var(--s2);
+}
+.cards header {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  align-items: center;
+}
+.admin blockquote {
+  margin: var(--s2) 0;
+  padding: var(--s3) var(--s4);
+  border-left: 2px solid var(--border);
+  background: rgb(255 255 255 / 0.03);
+  border-radius: 0 10px 10px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 4px;
+}
+.admin .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+.report-actions {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s4);
+}
+.timeline li {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  padding-left: var(--s4);
+  border-left: 2px solid var(--border);
+}
+.timeline li p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.thread {
+  list-style: none;
+  margin: 0 0 var(--s4);
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+.thread li {
+  max-width: 85%;
+  display: grid;
+  gap: 4px;
+}
+.thread li p {
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--surface-raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.thread li[data-from="staff"] {
+  justify-self: end;
+  text-align: right;
+}
+.thread li[data-from="staff"] p {
+  background: var(--deep-blue);
+  text-align: left;
+}
+.thread .muted {
+  font-size: var(--text-footnote);
+}
+.reply,
+.history form {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+}
+.history form {
+  margin-top: var(--s4);
+}
+.propose summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  color: var(--blue);
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s3);
+}
+.link-box {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  padding: var(--s4);
+  border-radius: 12px;
+  background: rgb(122 162 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(122 162 255 / 0.3);
+}
+.link-box code {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--s3);
+  margin: 0 0 var(--s3);
+}
+.stats div {
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  display: grid;
+  gap: 4px;
+}
+.stats dt {
+  color: var(--secondary);
+  font-size: var(--text-footnote);
+}
+.stats dd {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.weeks ul {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.weeks li {
+  display: grid;
+  grid-template-columns: minmax(140px, 12rem) 1fr 2.5rem;
+  gap: var(--s3);
+  align-items: center;
+}
+.weeks .bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--deep-blue);
+  transform-origin: left;
+  transform: scaleX(var(--w));
+}
+.weeks .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .topbar .inner {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 56px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .sections {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+  .record,
+  .record.static {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    padding: 14px 4px;
+  }
+  .record > :nth-child(n + 4):not(svg) {
+    font-size: var(--text-footnote);
+  }
+  .record > svg {
+    display: none;
+  }
+  .admin .pair {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .loading::after {
     animation: none;

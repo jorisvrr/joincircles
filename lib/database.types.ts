@@ -529,14 +529,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "actor": string | null,"category": string,"created_at": string,"id": string,"kind": string,"link": string,"read_at": string | null,"recipient": string,"subject_id": string | null
+                    "actor": string | null,"category": string,"created_at": string,"id": string,"kind": string,"link": string,"pushed_at": string | null,"read_at": string | null,"recipient": string,"subject_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor"?: string | null,"category": string,"created_at"?: string,"id"?: string,"kind": string,"link"?: string,"read_at"?: string | null,"recipient": string,"subject_id"?: string | null
+                    "actor"?: string | null,"category": string,"created_at"?: string,"id"?: string,"kind": string,"link"?: string,"pushed_at"?: string | null,"read_at"?: string | null,"recipient": string,"subject_id"?: string | null
                   }
                   Update: {
-                    "actor"?: string | null,"category"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"link"?: string,"read_at"?: string | null,"recipient"?: string,"subject_id"?: string | null
+                    "actor"?: string | null,"category"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"link"?: string,"pushed_at"?: string | null,"read_at"?: string | null,"recipient"?: string,"subject_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -814,6 +814,11 @@ isOneToOne: false
                            },
 "mark_read":
 { Args: { "conversation": string }; Returns: undefined
+                           },
+"my_blocks":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"full_name": string,"handle": string,"member_id": string
+            }[]
                            },
 "remove_connection":
 { Args: { "other": string }; Returns: undefined

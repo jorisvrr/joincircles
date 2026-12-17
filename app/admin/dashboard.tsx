@@ -19,6 +19,7 @@ import {
   type Filters,
   type Results,
 } from "@/lib/review";
+import { Invitation, Platform, sections, type Section } from "./platform";
 
 type Status = (typeof statuses)[number];
 const day = new Intl.DateTimeFormat("en-GB", {
@@ -83,10 +84,17 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
+  /* The staff role (founder, admin, moderator, concierge) and whether this person reviews applications. */
+  const [role, setRole] = useState<string | null>(null);
+  const [reviewer, setReviewer] = useState(true);
+  const [section, setSection] = useState<"applications" | Section>("applications");
   const listScroll = useRef(0);
   const app = detail?.app;
 
   function reset() {
+    setRole(null);
+    setReviewer(true);
+    setSection("applications");
     setResults(undefined);
     setDetail(undefined);
     setFilters(empty);
@@ -131,6 +139,20 @@ export default function Dashboard() {
           setDetail(await response.json());
           setConfirming(false);
           break;
+        case "login": {
+          const who = (await response.json()) as { reviewer: boolean; role: string | null };
+          setRole(who.role);
+          setReviewer(who.reviewer);
+          if (!who.reviewer) {
+            // Staff who don't review applications start in their own section.
+            setResults({ total: 0, items: [], distribution: [], counts: {} });
+            setSection(sections.find((s) => who.role && s.roles.includes(who.role))?.id ?? "overview");
+            break;
+          }
+          const res = await call({ action: "list", filters: empty, page: 0 });
+          setResults(await res.json());
+          break;
+        }
         case "review":
           setDetail(await (await call({ action: "detail", id: command.id })).json());
           setMessage("Review saved.");
@@ -165,6 +187,19 @@ export default function Dashboard() {
   useEffect(() => {
     void run({ action: "list", filters: empty, page: 0 }, true);
   }, []);
+  useEffect(() => {
+    if (!results || role) return;
+    void fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "whoami" }),
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((who) => who?.role && setRole(who.role))
+      .catch(() => undefined);
+  }, [results, role]);
+  const allowed = sections.filter((s) => role && s.roles.includes(role));
 
   const alert = message && (
     <p
@@ -226,6 +261,26 @@ export default function Dashboard() {
             <Orbit />
             <span>Review</span>
           </span>
+          {allowed.length > 0 && (
+            <nav className="sections" aria-label="Sections">
+              {reviewer && (
+                <button
+                  aria-current={section === "applications" ? "page" : undefined}
+                  onClick={() => {
+                    if (section === "applications" && detail) void run({ action: "list", filters, page });
+                    setSection("applications");
+                  }}
+                >
+                  Applications
+                </button>
+              )}
+              {allowed.map((s) => (
+                <button key={s.id} aria-current={section === s.id ? "page" : undefined} onClick={() => setSection(s.id)}>
+                  {s.label}
+                </button>
+              ))}
+            </nav>
+          )}
           {busy && <span className="loading" aria-hidden="true" />}
           <button className="link" disabled={busy} onClick={() => run({ action: "logout" })}>
             Sign out
@@ -234,6 +289,9 @@ export default function Dashboard() {
       </header>
       <main className="inner">
         {alert}
+        {section !== "applications" ? (
+          <Platform key={section} section={section} onSignedOut={reset} />
+        ) : (
         <fieldset disabled={busy}>
           {app && detail ? (
             <article className="detail">
@@ -336,6 +394,9 @@ export default function Dashboard() {
                       Saving sends nothing to the applicant and creates no account.
                     </p>
                   </form>
+                  {app.status === "Approved" && role && ["founder", "admin"].includes(role) && (
+                    <Invitation key={app.id} app={app.id} onSignedOut={reset} />
+                  )}
                   <section className="history">
                     <h2 className="eyebrow">History</h2>
                     {detail.history.length ? (
@@ -577,6 +638,7 @@ export default function Dashboard() {
             </>
           )}
         </fieldset>
+        )}
       </main>
     </div>
   );

@@ -3,14 +3,22 @@ import { db } from "./database";
 import type { Application, Command } from "../review";
 import { csv } from "../review";
 import { environment } from "./config";
+import { isStaffCommand, staff } from "./staff";
 export async function execute(actor: string, command: Command) {
   return db().begin(async (sql) => {
-    await sql`select set_config('circles.reviewer',${actor},true)`;
+    await sql`select set_config('circles.reviewer',${actor},true), set_config('circles.actor',${actor},true)`;
     const [access] =
-      await sql`select intake.reviewer() as reviewer, intake.matches_environment(${environment()}) as matches`;
-    if (!access.matches || access.reviewer !== actor) return { status: 403 };
+      await sql`select intake.reviewer() as reviewer, intake.matches_environment(${environment()}) as matches, admin.whoami() as role`;
+    if (!access.matches) return { status: 403 };
+    const reviewer = access.reviewer === actor;
+    // Platform commands check the staff role in the database; applications need a reviewer.
+    if (isStaffCommand(command)) return staff(sql, command);
+    if (command.action === "login")
+      return reviewer || access.role
+        ? { status: 200, data: { ok: true, reviewer, role: access.role ?? null } }
+        : { status: 403 };
+    if (!reviewer) return { status: 403 };
     switch (command.action) {
-      case "login":
       case "logout":
         return { status: 200 };
       case "detail": {
