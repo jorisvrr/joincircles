@@ -1,5 +1,5 @@
 import { submission } from "@/lib/application";
-import { intake } from "@/lib/server/config";
+import { blockers, intake } from "@/lib/server/config";
 import { allowed, store } from "@/lib/server/database";
 
 function result(status: number) {
@@ -15,10 +15,16 @@ function result(status: number) {
   );
 }
 export async function POST(request: Request) {
-  if (intake() === "closed") return result(503);
+  if (intake() === "closed") {
+    console.warn("intake.closed waiting for: " + blockers().join(", "));
+    return result(503);
+  }
   const h = request.headers;
+  /* Browsers always send Origin with a POST. Only this site's own form may submit. */
   if (
     h.get("sec-fetch-site") === "cross-site" ||
+    !h.has("host") ||
+    URL.parse(h.get("origin") ?? "")?.host !== h.get("host") ||
     h.get("content-type")?.split(";")[0] !== "application/json"
   )
     return result(403);

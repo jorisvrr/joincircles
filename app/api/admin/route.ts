@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { commands } from "@/lib/review";
-import { environment, ready } from "@/lib/server/config";
+import { blockers, environment, ready } from "@/lib/server/config";
 import { allowed } from "@/lib/server/database";
 import { signIn, signOut, identity } from "@/lib/server/auth";
 import { execute } from "@/lib/server/review";
@@ -35,7 +35,10 @@ export async function POST(request: Request) {
     if (token) await signOut(token).catch(() => {});
     return reply(200);
   }
-  if (!ready()) return reply(503);
+  if (!ready()) {
+    console.warn("review.closed waiting for: " + blockers().join(", "));
+    return reply(503);
+  }
   try {
     let session;
     if (command.action === "login") {

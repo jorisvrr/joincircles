@@ -276,6 +276,7 @@
   color: #000;
 }
 .tabs .count {
+  color: inherit;
   font-variant-numeric: tabular-nums;
   font-size: var(--text-footnote);
   opacity: 0.7;
@@ -679,4 +680,33 @@
     width: 100%;
     opacity: 0.5;
   }
+}
+
+/* ───────── Whether the form is open, and what it still waits for ───────── */
+.intake {
+  display: flow-root;
+  margin: -4px 0 18px;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.intake::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--tertiary);
+}
+.intake[data-open]::before {
+  background: #30d158;
+}
+.intake strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.intake code {
+  font: 0.8125rem/1.4 ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--ink);
 }

@@ -411,6 +411,24 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
+              <p className="intake" data-open={!results.waiting.length || undefined}>
+                {results.waiting.length ? (
+                  <>
+                    The application form is <strong>closed</strong>. Still to set in Vercel:{" "}
+                    {results.waiting.map((name, i) => (
+                      <span key={name}>
+                        {i > 0 && ", "}
+                        <code>{name}</code>
+                      </span>
+                    ))}
+                    .
+                  </>
+                ) : (
+                  <>
+                    The application form is <strong>open</strong>.
+                  </>
+                )}
+              </p>
               <div className="tabs" role="group" aria-label="Status">
                 {(["", ...statuses] as const).map((s) => (
                   <button

@@ -55,60 +55,17 @@ If something is wrong: **Deployments → the previous deployment → ⋯ → Pro
 
 ## 4. Set up Supabase (before opening applications)
 
-Use the free plan only after reading its limits (section 7). Never connect a preview deployment to the production database.
-
-1. Create a project at [supabase.com](https://supabase.com/dashboard) in region **Central EU (Frankfurt)**. Store the database password in a password manager.
-2. **Authentication → Sign In / Providers:** turn **off** “Allow new users to sign up” and anonymous sign-ins. Keep Email (password) only.
-3. **Database → Settings:** turn on **Enforce SSL**. **Project Settings → Data API:** make sure the `intake` schema is **not** exposed.
-4. **SQL Editor:** paste and run each file in [supabase/migrations](../supabase/migrations), one at a time, in filename order. Never run `tests/setup.sql` here.
-5. In the SQL Editor, label the project once:
-
-   ```sql
-   insert into intake.deployment(environment) values ('production');
-   ```
-
-6. Give the limited website role its own password. In the dashboard, open **Connect**, copy the **Session pooler** connection string (it uses the `postgres` user and port 5432) and open it with psql from a terminal, entering the database password when asked:
-
-   ```sh
-   psql "PASTE_SESSION_POOLER_CONNECTION_STRING"
-   \password circles_web
-   ```
-
-   Generate the password with `openssl rand -base64 32` and keep it in the password manager.
-7. **Connect → Transaction pooler (port 6543):** copy the URI and replace the user `postgres.PROJECT_REF` with `circles_web.PROJECT_REF` and the password with the new one (URL-encoded). This is `DATABASE_URL`.
-8. **Database → Settings → SSL Configuration → Download certificate.** Its contents are `DATABASE_CA`.
-9. **Authentication → Users → Add user → Create new user** for each founder reviewer (email + strong password, “Auto Confirm User” on). Copy the user's UUID, then follow [Operations](OPERATIONS.md#authorise-a-reviewer) to allow them into the review room.
+Follow [Opening applications](OPENING_APPLICATIONS.md), parts 1 to 4: the project, the database, the reviewer account and the connection. Never connect a preview deployment to the production database.
 
 ## 5. Production environment variables
 
-Vercel → **Settings → Environment Variables**. Tick **Production only** for every one of these. Do not add them to Preview or Development. Redeploy after any change (**Deployments → latest → ⋯ → Redeploy**).
+The list, with where each value comes from, is in [Opening applications, part 5](OPENING_APPLICATIONS.md#part-5--connect-the-website-vercel). Brand values (name, tagline, domain, Instagram) are not environment variables. They live in [lib/site.ts](../lib/site.ts).
 
-| Name | Value |
-| --- | --- |
-| `DATA_ENV` | `production` |
-| `DATABASE_URL` | The `circles_web` transaction-pooler URI from step 4.7 |
-| `DATABASE_CA` | The certificate from step 4.8 (paste the whole PEM) |
-| `RATE_SECRET` | Output of `openssl rand -hex 32` |
-| `SUPABASE_URL` | `https://PROJECT_REF.supabase.co` (no trailing slash) |
-| `SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → publishable key |
-| `PRIVACY_CONTROLLER` | Legal name of the responsible person or company |
-| `PRIVACY_ADDRESS` | Contact address for privacy matters |
-| `PRIVACY_EMAIL` | A monitored inbox for privacy requests |
-| `PRIVACY_APPROVED` | `no` until the notice is approved, then `yes` |
-| `INTAKE` | `closed` until launch, then `live` |
+Applications open only when **all** of these hold: `VERCEL_ENV` is production, `DATA_ENV=production`, the database's own label is `production`, the TLS certificate is present, `RATE_SECRET` is long enough, the Supabase URL and key are set, the privacy details are filled in, `PRIVACY_APPROVED=yes` and `INTAKE=live`. Previews and local runs can never reach the live state, and the database itself rejects a deployment whose label does not match. The review room names any setting that is still missing.
 
-Brand values (name, tagline, domain, Instagram) are not environment variables. They live in [lib/site.ts](../lib/site.ts).
+## 6. Open, pause and stop applications
 
-Applications open only when **all** of these hold: `VERCEL_ENV` is production, `DATA_ENV=production`, the database's own label is `production`, the TLS certificate is present, `RATE_SECRET` is long enough, the Supabase URL and key are set, the privacy details are filled in, `PRIVACY_APPROVED=yes` and `INTAKE=live`. Previews and local runs can never reach the live state, and the database itself rejects a deployment whose label does not match.
-
-## 6. Open applications
-
-1. With `INTAKE=closed`, redeploy and sign in at https://joincircles.vip/admin. The empty queue proves login, authorisation and the database connection.
-2. Set `PRIVACY_APPROVED=yes` and `INTAKE=live`, redeploy.
-3. Submit one clearly fictional application from a phone, find it in /admin, export it, then delete it.
-4. Announce on Instagram.
-
-To pause collection set `INTAKE=closed` and redeploy. In an emergency, run `revoke execute on function intake.receive(uuid,text,jsonb,integer,text,boolean) from circles_web;` in the Supabase SQL Editor; it stops intake immediately. Re-grant only after resolving the incident.
+Opening is [part 6](OPENING_APPLICATIONS.md#part-6--open-and-test) of the same guide. To pause collection set `INTAKE=closed` and redeploy. In an emergency, run `revoke execute on function intake.receive(uuid,text,jsonb,integer,text,boolean) from circles_web;` in the Supabase SQL Editor; it stops intake immediately. Re-grant only after resolving the incident.
 
 ## 7. Limits of the free tiers
 

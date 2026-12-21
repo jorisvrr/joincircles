@@ -259,6 +259,7 @@ test("application, validation, recovery and private review", async ({
   const tab = (name: string) =>
     page.getByRole("group", { name: "Status" }).getByRole("button", { name });
   await expect(tab("Received 1")).toBeVisible();
+  await expect(page.getByText("The application form is open.")).toBeVisible();
   await page.getByLabel("Industry", { exact: true }).selectOption("Design");
   await page
     .getByLabel("Role", { exact: true })
@@ -318,12 +319,20 @@ test("application, validation, recovery and private review", async ({
 });
 test("API replay, duplicate conflict, throttling and RLS", async ({
   request,
+  baseURL,
 }) => {
   const data = example();
-  const post = (body: unknown) =>
+  const post = (body: unknown, origin: string | undefined = baseURL) =>
     request
-      .post("/api/applications", { data: body as object })
+      .post("/api/applications", {
+        data: body as object,
+        headers: origin ? { Origin: origin } : {},
+      })
       .then((r) => r.status());
+  /* Only this site's own form may submit; refusals don't use up the visitor's attempts. */
+  expect(await post(data, "https://elsewhere.example")).toBe(403);
+  expect(await post(data, "")).toBe(403);
+  expect(fixture("select count(*) from intake.buckets")).toBe("0");
   expect(await post({ ...data, companyFax: "bot" })).toBe(400);
   expect(
     await post({

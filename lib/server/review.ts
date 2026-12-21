@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "./database";
 import type { Application, Command } from "../review";
 import { csv } from "../review";
-import { environment } from "./config";
+import { blockers, environment } from "./config";
 export async function execute(actor: string, command: Command) {
   return db().begin(async (sql) => {
     await sql`select set_config('circles.reviewer',${actor},true)`;
@@ -57,7 +57,7 @@ export async function execute(actor: string, command: Command) {
         const items =
           await sql`select id,"fullName",email,city,country,role,status,source,created_at from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
         const counts = Object.fromEntries(byStatus.map((r) => [r.status, r.count]));
-        return { status: 200, data: { items, total, distribution, counts } };
+        return { status: 200, data: { items, total, distribution, counts, waiting: blockers() } };
       }
     }
   });

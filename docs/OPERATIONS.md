@@ -2,8 +2,8 @@
 
 ## Using the review room
 
-1. Open **https://joincircles.vip/admin** and sign in with your reviewer email and password (created in Supabase, see [Deployment](DEPLOYMENT.md#4-set-up-supabase-before-opening-applications) and below). The address is not linked anywhere and is excluded from search engines; access depends on the allowlist, not on secrecy.
-2. **Applications** lists every application, newest first. The tabs across the top filter by status and show counts. Search by name or email, or by city or country, and narrow by industry, role or source; press **Filter**. **Interests** shows how often each benefit was chosen within the current filter.
+1. Open **https://joincircles.vip/admin** and sign in with your reviewer email and password (created in Supabase, see [Opening applications](OPENING_APPLICATIONS.md) and below). The address is not linked anywhere and is excluded from search engines; access depends on the allowlist, not on secrecy.
+2. **Applications** lists every application, newest first. The line under the title says whether the form is open and, if not, which settings it still waits for. The tabs across the top filter by status and show counts. Search by name or email, or by city or country, and narrow by industry, role or source; press **Filter**. **Interests** shows how often each benefit was chosen within the current filter.
 3. Select a row to read the full application. The **Private review** panel sets the status and adds a private note; **Save review** records both in the history underneath. Nothing is ever sent to the applicant.
 4. **Export CSV** downloads the applications matching the current filters (in batches of 150 when there are more). Notes are never exported.
 5. **Delete application** (at the bottom of the detail page) erases the application and its history permanently: type DELETE, press **Delete permanently**, then **Confirm permanent deletion**.

@@ -89,6 +89,8 @@ export type Results = {
   distribution: { interest: string; count: number }[];
   /** Applications per status for the current filters, ignoring the status filter. */
   counts: Partial<Record<(typeof statuses)[number], number>>;
+  /** Settings that keep the application form closed, by name. Empty while it is open. */
+  waiting: string[];
 };
 export const PAGE = 25;
 export const BATCH = 150;
