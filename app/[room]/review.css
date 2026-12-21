@@ -1,4 +1,4 @@
-/* Founder review. Loaded only on /admin. Denser than the public site; same tokens. */
+/* Founder review. Loaded only in the review room. Denser than the public site; same tokens. */
 .admin {
   --text: 0.9375rem;
   min-height: 100dvh;
@@ -204,6 +204,12 @@
 .topbar .link {
   margin-left: auto;
 }
+.topbar .link + .link {
+  margin-left: var(--s2);
+}
+.topbar .link[aria-current] {
+  color: var(--ink);
+}
 .loading {
   position: absolute;
   left: 0;
@@ -276,6 +282,7 @@
   color: #000;
 }
 .tabs .count {
+  color: inherit;
   font-variant-numeric: tabular-nums;
   font-size: var(--text-footnote);
   opacity: 0.7;
@@ -484,7 +491,8 @@
 }
 
 /* Detail */
-.detail .back {
+.detail .back,
+.activity .back {
   margin: var(--s3) 0 0 -6px;
 }
 .who {
@@ -678,5 +686,147 @@
     animation: none;
     width: 100%;
     opacity: 0.5;
+  }
+}
+
+/* ───────── Whether the form is open, and what it still waits for ───────── */
+.intake {
+  display: flow-root;
+  margin: -4px 0 18px;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.intake::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--tertiary);
+}
+.intake[data-open]::before {
+  background: #30d158;
+}
+.intake strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.intake code {
+  font: 0.8125rem/1.4 ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--ink);
+}
+.intake + .intake {
+  margin-top: -14px;
+}
+.admin .link.inline {
+  min-height: 0;
+  display: inline;
+  text-align: left;
+}
+
+/* ───────── Second step of signing in ───────── */
+.authenticator {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+}
+.authenticator img,
+.authenticator .placeholder {
+  width: 232px;
+  height: 232px;
+  padding: 4px;
+  border-radius: 16px;
+  background: #fff;
+}
+.authenticator .placeholder {
+  background: var(--surface);
+}
+.authenticator details {
+  width: 100%;
+  font-size: var(--text-footnote);
+}
+.authenticator summary {
+  min-height: 32px;
+  color: var(--blue);
+  text-align: center;
+  list-style: none;
+  cursor: pointer;
+}
+.authenticator summary::-webkit-details-marker {
+  display: none;
+}
+.authenticator .hint a {
+  color: var(--blue);
+}
+.authenticator code {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.signin input.code {
+  text-align: center;
+  font-size: 1.375rem;
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+.signin .restart {
+  justify-self: center;
+  margin-top: -8px;
+}
+
+/* ───────── Audit log ───────── */
+.activity h1 {
+  margin: 4px 0 6px;
+}
+.activity ol {
+  list-style: none;
+  margin: var(--s5) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.activity li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 120px 170px;
+  gap: 4px 20px;
+  align-items: baseline;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.activity li[data-refused] strong {
+  color: var(--error);
+}
+.activity strong {
+  font-weight: 600;
+}
+.activity .about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+}
+.activity time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .activity li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px 0;
+  }
+  .activity .about {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .activity .about:empty {
+    display: none;
+  }
+  .activity time {
+    grid-column: 1 / -1;
+    text-align: left;
   }
 }

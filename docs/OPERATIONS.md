@@ -2,12 +2,13 @@
 
 ## Using the review room
 
-1. Open **https://joincircles.vip/admin** and sign in with your reviewer email and password (created in Supabase, see [Deployment](DEPLOYMENT.md#4-set-up-supabase-before-opening-applications) and below). The address is not linked anywhere and is excluded from search engines; access depends on the allowlist, not on secrecy.
-2. **Applications** lists every application, newest first. The tabs across the top filter by status and show counts. Search by name or email, or by city or country, and narrow by industry, role or source; press **Filter**. **Interests** shows how often each benefit was chosen within the current filter.
-3. Select a row to read the full application. The **Private review** panel sets the status and adds a private note; **Save review** records both in the history underneath. Nothing is ever sent to the applicant.
+1. Open the review room from your bookmark: joincircles.vip/ followed by the value of `REVIEW_PATH` in Vercel. Sign in with your email, password and a one-time code from your authenticator app. The first time, the page shows a QR code to set that app up. The address is not linked anywhere and is excluded from search engines; access depends on the sign-in and the allowlist, not on the address. Don’t share it all the same, and to change it, set a new value and redeploy.
+2. **Applications** lists every application, newest first. The line under the title says whether the form is open and, if not, which settings it still waits for. The tabs across the top filter by status and show counts. Search by name or email, or by city or country, and narrow by industry, role or source; press **Filter**. **Interests** shows how often each benefit was chosen within the current filter.
+3. Select a row to read the full application. The **Private review** panel sets the status and adds a private note; **Save review** records both in the history underneath. Nothing about the decision is ever sent to the applicant. **Record** shows whether the automatic confirmation email went out, with **Send now** if it didn’t.
 4. **Export CSV** downloads the applications matching the current filters (in batches of 150 when there are more). Notes are never exported.
 5. **Delete application** (at the bottom of the detail page) erases the application and its history permanently: type DELETE, press **Delete permanently**, then **Confirm permanent deletion**.
-6. **Sign out** when done. Sessions expire after an hour.
+6. **Activity** is the audit log: sign-ins, refused attempts, and every application opened, reviewed, exported or deleted, with who and when. It can’t be changed from the website and is kept for 12 months.
+7. **Sign out** when done. You are signed out after 30 minutes without activity and after an hour in any case.
 
 Signing in a few times a week also keeps a free Supabase project from pausing.
 
@@ -20,14 +21,23 @@ Create an individual user through Supabase Auth as an operator, with signup disa
 insert into intake.admins(user_id) values (:'reviewer_id'::uuid);
 ```
 
-Open /admin on the correct environment. Check an unlisted identity cannot enter. To revoke access, run the following separately and disable the Auth user and their sessions. Preserve historical reviewer identifiers as required for the retained records.
+They open the review room on the correct environment and set up their authenticator app at the first sign-in. Do that together, directly after creating the account: until the app is set up, the password is the only protection. Check an unlisted identity cannot enter. To revoke access, run the following separately and disable the Auth user and their sessions. Preserve historical reviewer identifiers as required for the retained records.
 
 ```sql
 \prompt 'UUID to revoke ' reviewer_id
 delete from intake.admins where user_id=:'reviewer_id'::uuid;
 ```
 
-Keep provider accounts protected with MFA. The review interface uses password sign-in only. Consider a second factor for dashboard users before expanding reviewer access. For password recovery use the project administrator's verified recovery process. Never send credentials in issues.
+**Lost authenticator.** Make sure it is really them, by phone or in person. Then run this as the owner; the next sign-in shows a new QR code. Change the password as well if the device was stolen.
+
+```sql
+delete from auth.mfa_factors
+where user_id=(select id from auth.users where email='REVIEWER_EMAIL');
+delete from auth.sessions
+where user_id=(select id from auth.users where email='REVIEWER_EMAIL');
+```
+
+Keep the Supabase, Vercel, GitHub, Resend and Namecheap accounts protected with MFA too: whoever controls those doesn’t need the review room. For password recovery use the project administrator's verified recovery process. Never send credentials in issues.
 
 ## Review a queue
 
@@ -35,7 +45,7 @@ Keep provider accounts protected with MFA. The review interface uses password si
 2. Open the complete response. Treat links as untrusted text. Keep notes concise, factual and limited to the decision. Avoid sensitive details or irrelevant characteristics.
 3. Save a private note, a status change or both. Received is automatic. Under review, Waitlisted, Approved and Declined require a person. A conflict means another reviewer changed the record. Reopen it before retrying.
 4. Contact the person separately for membership matters only. A review does not send anything, start a booking, invite the applicant or activate an account. Respect the separate news preference. Do not send marketing until consent handling and unsubscribe procedures are approved.
-5. Sign out and close the tab on shared devices. The session expires within one hour. Reauthenticate after expiry.
+5. Sign out and close the tab on shared devices. Look at **Activity** now and then for refused sign-ins you don’t recognise. “Source” is a scrambled code that is the same for attempts from the same address.
 
 ## Export and privacy requests
 
@@ -53,4 +63,4 @@ order by created_at;
 
 ## Availability
 
-Check project health, usage, backup recency and the last restore drill before public campaigns. Investigate generic intake.storage_unavailable or review.unavailable events without adding request logging. Check deployment flags, grants, certificate, pooler, Auth and database pause state. On suspected disclosure, stop intake, revoke affected access, rotate secrets, preserve minimal evidence and assess notification obligations with the controller immediately.
+Emails that fail are logged as mail.refused with the provider’s status code or mail.unavailable, never with an address. Check project health, usage, backup recency and the last restore drill before public campaigns. Investigate generic intake.storage_unavailable or review.unavailable events without adding request logging. Check deployment flags, grants, certificate, pooler, Auth and database pause state. On suspected disclosure, stop intake, revoke affected access, rotate secrets, preserve minimal evidence and assess notification obligations with the controller immediately.

@@ -1,6 +1,8 @@
+import { after } from "next/server";
 import { submission } from "@/lib/application";
-import { intake } from "@/lib/server/config";
+import { blockers, intake } from "@/lib/server/config";
 import { allowed, store } from "@/lib/server/database";
+import { mail } from "@/lib/server/mail";
 
 function result(status: number) {
   return Response.json(
@@ -15,10 +17,16 @@ function result(status: number) {
   );
 }
 export async function POST(request: Request) {
-  if (intake() === "closed") return result(503);
+  if (intake() === "closed") {
+    console.warn("intake.closed waiting for: " + blockers().join(", "));
+    return result(503);
+  }
   const h = request.headers;
+  /* Browsers always send Origin with a POST. Only this site's own form may submit. */
   if (
     h.get("sec-fetch-site") === "cross-site" ||
+    !h.has("host") ||
+    URL.parse(h.get("origin") ?? "")?.host !== h.get("host") ||
     h.get("content-type")?.split(";")[0] !== "application/json"
   )
     return result(403);
@@ -45,7 +53,17 @@ export async function POST(request: Request) {
     }
     const data = submission.safeParse(raw);
     if (!data.success) return result(400);
-    return result((await store(data.data)) ? 200 : 409);
+    if (!(await store(data.data))) return result(409);
+    /* Stored is what counts. The emails follow, and the review room shows whether they went. */
+    const { requestId, answers } = data.data;
+    after(async () => {
+      try {
+        await mail(requestId, answers);
+      } catch {
+        console.error("mail.unavailable");
+      }
+    });
+    return result(200);
   } catch {
     console.error("intake.storage_unavailable");
     return result(503);

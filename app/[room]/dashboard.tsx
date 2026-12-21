@@ -14,11 +14,13 @@ import {
   BATCH,
   PAGE,
   empty,
+  type Activity,
   type Command,
   type Detail,
   type Filters,
   type Results,
 } from "@/lib/review";
+import { send as call } from "./send";
 
 type Status = (typeof statuses)[number];
 const day = new Intl.DateTimeFormat("en-GB", {
@@ -52,6 +54,7 @@ const errors: Record<number, string> = {
   404: "This application no longer exists.",
   409: "This record changed. Reopen it before making changes.",
   413: "This request is too large.",
+  502: "The email couldn’t go out. Try again later.",
   429: "Too many attempts. Please wait 15 minutes before trying again.",
 };
 const groups: { title: string; fields: Field[] }[] = [
@@ -75,6 +78,90 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
+const IDLE = 30 * 60_000;
+
+function Names({ list }: { list: string[] }) {
+  return list.map((name, i) => (
+    <span key={name}>
+      {i > 0 && ", "}
+      <code>{name}</code>
+    </span>
+  ));
+}
+
+const actions: Record<string, string> = {
+  "session.started": "Signed in",
+  "authenticator.added": "Authenticator added",
+  "signin.refused": "Sign-in refused",
+  "signin.limited": "Too many attempts, blocked",
+  "code.refused": "Wrong one-time code",
+  "access.denied": "Access denied",
+  "application.opened": "Opened an application",
+  "application.reviewed": "Reviewed an application",
+  "application.deleted": "Deleted an application",
+  "applications.exported": "Exported a CSV",
+  "email.requested": "Sent a confirmation again",
+};
+/** The audit log: who did what in this room, and who was turned away. */
+function ActivityLog({
+  log,
+  back,
+  open,
+  turn,
+}: {
+  log: Activity & { page: number };
+  back: () => void;
+  open: (id: string) => void;
+  turn: (page: number) => void;
+}) {
+  return (
+    <section className="activity">
+      <button className="link back" onClick={back}>
+        <Back /> Applications
+      </button>
+      <h1>Activity</h1>
+      <p className="muted">Everything done here, and every refused sign-in. Kept for 12 months; it can’t be edited.</p>
+      {log.items.length ? (
+        <ol>
+          {log.items.map((row) => (
+            <li key={row.id} data-refused={/refused|limited|denied/.test(row.action) || undefined}>
+              <strong>{actions[row.action] ?? row.action}</strong>
+              <span className="about">
+                {row.name && row.application_id ? (
+                  <button className="link inline" onClick={() => open(row.application_id!)}>
+                    {row.name}
+                  </button>
+                ) : row.application_id ? (
+                  "Application " + row.application_id.slice(0, 8)
+                ) : null}
+                {row.detail && <span>{row.detail}</span>}
+              </span>
+              <span className="muted">
+                {!row.actor ? "Not signed in" : row.actor === log.me ? "You" : "User " + row.actor.slice(0, 8)}
+              </span>
+              <time className="muted" dateTime={row.at}>
+                {stamp.format(new Date(row.at))}
+              </time>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="muted">Nothing on this page.</p>
+      )}
+      {(log.page > 0 || log.more) && (
+        <nav className="pager" aria-label="Pages">
+          <button className="button button-secondary small" disabled={!log.page} onClick={() => turn(log.page - 1)}>
+            Newer
+          </button>
+          <button className="button button-secondary small" disabled={!log.more} onClick={() => turn(log.page + 1)}>
+            Older
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const [results, setResults] = useState<Results>();
   const [detail, setDetail] = useState<Detail>();
@@ -83,35 +170,41 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [activity, setActivity] = useState<Activity & { page: number }>();
   const listScroll = useRef(0);
   const app = detail?.app;
+  const confirmation = detail?.emails.find((e) => e.kind === "confirmation");
 
-  function reset() {
+  /* Clears what is on screen, then lets the server decide what to show instead. */
+  function leave() {
     setResults(undefined);
     setDetail(undefined);
-    setFilters(empty);
-    setPage(0);
+    setActivity(undefined);
+    location.reload();
   }
-  async function run(command: Command, initial = false) {
+  /* The session ends after half an hour without activity; the screen shouldn't outlive it. */
+  useEffect(() => {
+    let timer = setTimeout(leave, IDLE);
+    const restart = () => {
+      clearTimeout(timer);
+      timer = setTimeout(leave, IDLE);
+    };
+    for (const event of ["pointerdown", "keydown"]) addEventListener(event, restart);
+    return () => {
+      clearTimeout(timer);
+      for (const event of ["pointerdown", "keydown"]) removeEventListener(event, restart);
+    };
+  }, []);
+  async function run(command: Command) {
     setMessage("");
     setBusy(true);
     try {
-      async function call(input: Command) {
-        const res = await fetch("/api/admin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input),
-          cache: "no-store",
-        });
-        if (!res.ok) throw res.status;
-        return res;
-      }
       const response = await call(command);
       let scroll: number | null = 0;
       switch (command.action) {
         case "logout":
-          reset();
-          break;
+          leave();
+          return;
         case "export": {
           const url = URL.createObjectURL(await response.blob());
           const a = document.createElement("a");
@@ -127,9 +220,19 @@ export default function Dashboard() {
           break;
         }
         case "detail":
+          setActivity(undefined);
           if (!detail) listScroll.current = window.scrollY;
           setDetail(await response.json());
           setConfirming(false);
+          break;
+        case "activity":
+          setDetail(undefined);
+          setActivity({ ...(await response.json()), page: command.page });
+          break;
+        case "resend":
+          setDetail(await (await call({ action: "detail", id: command.id })).json());
+          setMessage("Confirmation sent.");
+          scroll = null;
           break;
         case "review":
           setDetail(await (await call({ action: "detail", id: command.id })).json());
@@ -145,6 +248,7 @@ export default function Dashboard() {
           const res = command.action === "list" ? response : await call(list);
           setResults(await res.json());
           setDetail(undefined);
+          setActivity(undefined);
           setFilters(list.filters);
           setPage(list.page);
           if (command.action === "delete") setMessage("Application deleted.");
@@ -153,63 +257,32 @@ export default function Dashboard() {
       }
       if (scroll !== null) requestAnimationFrame(() => window.scrollTo(0, scroll));
     } catch (status) {
-      if (status === 401 || status === 403) reset();
-      if (!initial || status !== 401)
-        setMessage(
-          errors[Number(status)] || "Review service unavailable. Please try again.",
-        );
+      if (status === 401 || status === 403) return leave();
+      setMessage(
+        errors[Number(status)] || "Review service unavailable. Please try again.",
+      );
     } finally {
       setBusy(false);
     }
   }
   useEffect(() => {
-    void run({ action: "list", filters: empty, page: 0 }, true);
+    void run({ action: "list", filters: empty, page: 0 });
   }, []);
 
   const alert = message && (
     <p
       className="banner"
-      role={/saved|deleted/.test(message) ? "status" : "alert"}
-      data-tone={/saved|deleted/.test(message) ? "ok" : "error"}
+      role={/saved|deleted|sent/.test(message) ? "status" : "alert"}
+      data-tone={/saved|deleted|sent/.test(message) ? "ok" : "error"}
     >
       {message}
     </p>
   );
 
-  /* ───────── Sign in ───────── */
   if (!results)
     return (
       <main className="admin signin" aria-busy={busy}>
-        <form
-          method="post"
-          className="card"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void run({
-              action: "login",
-              email: String(f.get("email")),
-              password: String(f.get("password")),
-            });
-          }}
-        >
-          <Orbit />
-          <h1>Membership review</h1>
-          <p className="muted">Authorised reviewers only.</p>
-          {alert}
-          <label className="control">
-            <span>Email</span>
-            <input type="email" autoComplete="username" name="email" required />
-          </label>
-          <label className="control">
-            <span>Password</span>
-            <input type="password" autoComplete="current-password" name="password" required />
-          </label>
-          <button className="button button-primary button-block" disabled={busy}>
-            {busy && <span className="spinner" aria-hidden="true" />}
-            Sign in
-          </button>
-        </form>
+        {alert || <span className="spinner" role="status" aria-label="Loading" />}
       </main>
     );
 
@@ -227,6 +300,14 @@ export default function Dashboard() {
             <span>Review</span>
           </span>
           {busy && <span className="loading" aria-hidden="true" />}
+          <button
+            className="link"
+            disabled={busy}
+            aria-current={activity ? "page" : undefined}
+            onClick={() => run({ action: "activity", page: 0 })}
+          >
+            Activity
+          </button>
           <button className="link" disabled={busy} onClick={() => run({ action: "logout" })}>
             Sign out
           </button>
@@ -235,7 +316,14 @@ export default function Dashboard() {
       <main className="inner">
         {alert}
         <fieldset disabled={busy}>
-          {app && detail ? (
+          {activity ? (
+            <ActivityLog
+              log={activity}
+              back={() => run({ action: "list", filters, page })}
+              open={(id) => run({ action: "detail", id })}
+              turn={(to) => run({ action: "activity", page: to })}
+            />
+          ) : app && detail ? (
             <article className="detail">
               <button
                 className="link back"
@@ -285,6 +373,21 @@ export default function Dashboard() {
                       <div>
                         <dt>Notice {app.notice_version}</dt>
                         <dd>Acknowledged {stamp.format(new Date(app.acknowledged_at))}</dd>
+                      </div>
+                      <div>
+                        <dt>Confirmation email</dt>
+                        <dd>
+                          {confirmation?.state === "sent" ? (
+                            "Sent " + stamp.format(new Date(confirmation.updated_at))
+                          ) : (
+                            <>
+                              Not sent{" "}
+                              <button className="link inline" onClick={() => run({ action: "resend", id: app.id })}>
+                                Send now
+                              </button>
+                            </>
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt>News by email</dt>
@@ -411,6 +514,23 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
+              <p className="intake" data-open={!results.waiting.length || undefined}>
+                {results.waiting.length ? (
+                  <>
+                    The application form is <strong>closed</strong>. Still to set in Vercel:{" "}
+                    <Names list={results.waiting} />.
+                  </>
+                ) : (
+                  <>
+                    The application form is <strong>open</strong>.
+                  </>
+                )}
+              </p>
+              {results.mail.length > 0 && (
+                <p className="intake">
+                  Emails are <strong>off</strong>. Still to set in Vercel: <Names list={results.mail} />.
+                </p>
+              )}
               <div className="tabs" role="group" aria-label="Status">
                 {(["", ...statuses] as const).map((s) => (
                   <button

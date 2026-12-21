@@ -5,7 +5,7 @@
 - `/` is the brand page: the Orbit, “Life, well connected.” and one invitation to apply.
 - `/apply` holds the introduction, 14 questions with two personal interludes, an editable review and the receipt. While applications are closed in production it says so and links to Instagram.
 - `/privacy` explains collection and rights. On the public site it shows a holding text until the notice is approved.
-- `/admin` is the founders' review room. Records are fetched only after sign-in and allowlist authorisation.
+- The founders' review room has a private address, set per environment as `REVIEW_PATH` and never written in this repository. It asks for a password and a one-time code; records are fetched only for a listed reviewer.
 
 Brand values (name, tagline, description, domain, Instagram) live in [lib/site.ts](lib/site.ts). Change them there and every page, metadata tag, robots rule and sitemap entry follows.
 
@@ -22,6 +22,8 @@ npm run dev -- --hostname 127.0.0.1
 Open [localhost](http://127.0.0.1:3000). With blank credentials you can explore the form through review; the submit button stays disabled and the pages are marked as a preview. For working storage and sign-in use a separate development database and Auth project following [Deployment](docs/DEPLOYMENT.md), with DATA_ENV=development and INTAKE=test. Use fictional details only. Do not copy production data into development.
 
 The app uses Next.js App Router, React, TypeScript, CSS, Zod, Postgres.js and the Supabase Auth HTTP API. The lockfile pins the dependency tree. No design tool, external font, AI service or payment account is required.
+
+To try the whole journey with a throwaway database, start Docker and run `npm run try`. It prints the addresses and a reviewer login, and removes everything on Ctrl-C.
 
 ## Verification
 
@@ -51,6 +53,6 @@ Run in a fresh shell and close it afterwards. On Linux, add --with-deps to the P
 
 ## Handover
 
-[Final brief](docs/FINAL_BRIEF.md) · [Refinement report](docs/REFINEMENT_REPORT.md) · [Design](docs/DESIGN_SYSTEM.md) · [Database and security](docs/BACKEND.md) · [Deployment and launch](docs/DEPLOYMENT.md) · [Operations and review room](docs/OPERATIONS.md)
+[Final brief](docs/FINAL_BRIEF.md) · [Refinement report](docs/REFINEMENT_REPORT.md) · [Design](docs/DESIGN_SYSTEM.md) · [Database and security](docs/BACKEND.md) · [Opening applications](docs/OPENING_APPLICATIONS.md) · [Deployment and launch](docs/DEPLOYMENT.md) · [Operations and review room](docs/OPERATIONS.md)
 
 Merging into `main` deploys production on Vercel. Applications stay closed until the production database, privacy details and `INTAKE=live` are configured — see [Deployment](docs/DEPLOYMENT.md).

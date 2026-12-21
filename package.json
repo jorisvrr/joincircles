@@ -11,7 +11,8 @@
     "start": "node node_modules/next/dist/bin/next start",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
-    "e2e": "node node_modules/@playwright/test/cli.js test"
+    "e2e": "node node_modules/@playwright/test/cli.js test",
+    "try": "bash tests/try.sh"
   },
   "dependencies": {
     "next": "^16.5.3",
