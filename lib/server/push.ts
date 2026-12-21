@@ -89,6 +89,6 @@ export async function deliverMessage(recipient: string, senderName: string, conv
   await send([recipient], (_, preview) => ({
     title: "Circles",
     body: preview === "full" ? `New message from ${senderName}` : "New message",
-    url: "/messages/" + conversation,
+    url: "/app/messages/" + conversation,
   }));
 }

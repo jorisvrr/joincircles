@@ -55,7 +55,7 @@ export function Rich({ text, known }: { text: string; known: Set<string> }) {
     const start = m.index! + m[1].length;
     parts.push(text.slice(last, start));
     parts.push(
-      <a key={start} className="mention" href={"/people/" + handle}>
+      <a key={start} className="mention" href={"/app/people/" + handle}>
         @{handle}
       </a>,
     );
@@ -88,11 +88,11 @@ export function PostCard({ post, me, known, when, link = true }: { post: PostVie
   return (
     <article className="post" aria-label={"Post by " + post.authorName}>
       <header>
-        <a href={post.authorHandle ? "/people/" + post.authorHandle : "#"} aria-label={post.authorName}>
+        <a href={post.authorHandle ? "/app/people/" + post.authorHandle : "#"} aria-label={post.authorName}>
           <Avatar name={post.authorName} src={post.authorAvatar} size={40} />
         </a>
         <div className="grow">
-          <a className="name" href={post.authorHandle ? "/people/" + post.authorHandle : "#"} style={{ fontWeight: 600 }}>
+          <a className="name" href={post.authorHandle ? "/app/people/" + post.authorHandle : "#"} style={{ fontWeight: 600 }}>
             {post.authorName}
           </a>
           <div className="footnote">
@@ -107,7 +107,7 @@ export function PostCard({ post, me, known, when, link = true }: { post: PostVie
         <Rich text={post.body} known={known} />
       </p>
       {post.gathering && (
-        <a className="row card" style={{ marginTop: 12, background: "var(--raised)" }} href={"/gatherings/" + post.gathering.id}>
+        <a className="row card" style={{ marginTop: 12, background: "var(--raised)" }} href={"/app/gatherings/" + post.gathering.id}>
           <Icon name="calendar" />
           <span className="grow serif" style={{ fontSize: 19 }}>{post.gathering.title}</span>
           <span className="chev"><Icon name="chevron" /></span>
@@ -127,7 +127,7 @@ export function PostCard({ post, me, known, when, link = true }: { post: PostVie
           <Reactions post={post.id} mine={post.myReaction} />
         )}
         {link && (
-          <a className="link" href={"/posts/" + post.id} style={{ fontSize: 15 }}>
+          <a className="link" href={"/app/posts/" + post.id} style={{ fontSize: 15 }}>
             {post.comments ? "Replies" : "Reply"}
           </a>
         )}

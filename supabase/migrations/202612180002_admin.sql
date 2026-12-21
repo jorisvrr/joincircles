@@ -62,8 +62,8 @@ begin
     'member', to_jsonb(m) || jsonb_build_object('email', u.email, 'last_sign_in_at', u.last_sign_in_at),
     'profile', jsonb_build_object('full_name', p.full_name, 'handle', p.handle, 'headline', p.headline,
       'city', p.city, 'country', p.country),
-    'invitations', coalesce((select jsonb_agg(to_jsonb(i) - 'member_id' - 'token_hash' order by i.created_at desc)
-      from admin.invitations i where i.member_id = m.id), '[]'),
+    'codes', coalesce((select jsonb_agg(to_jsonb(c) - 'member_id' - 'code_hash' order by c.created_at desc)
+      from admin.access_codes c where c.member_id = m.id), '[]'),
     'history', coalesce((select jsonb_agg(jsonb_build_object('action', a.action, 'note', a.note,
       'created_at', a.created_at) order by a.created_at desc) from admin.actions a where a.target_member = m.id), '[]'),
     'reports', (select count(*) from public.reports r where r.subject = m.id))
@@ -71,21 +71,29 @@ begin
   where m.id = member);
 end $$;
 
--- The invitation for an application, if there is one: drives the Invite button in the review room.
-create function admin.invitation_for(app uuid) returns jsonb
+-- The account made from an application, if there is one: drives the Membership card in the review room.
+create function admin.account_for(app uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform admin.require();
-  return (select jsonb_build_object('member', m.id, 'number', m.number, 'status', m.status,
-      'invited_at', i.created_at, 'expires_at', i.expires_at, 'accepted_at', i.accepted_at, 'revoked_at', i.revoked_at)
-    from public.members m left join lateral (select * from admin.invitations i where i.member_id = m.id
-      order by i.created_at desc limit 1) i on true
-    where m.application_id = app);
+  return (select jsonb_build_object('member', m.id, 'number', m.number, 'status', m.status, 'handle', p.handle,
+      'created_at', m.invited_at, 'code', (select jsonb_build_object('created_at', c.created_at, 'expires_at', c.expires_at,
+        'used_at', c.used_at, 'revoked_at', c.revoked_at, 'locked', c.attempts >= 5)
+        from admin.access_codes c where c.member_id = m.id order by c.created_at desc limit 1))
+    from public.members m join public.profiles p on p.member_id = m.id where m.application_id = app);
 end $$;
 
--- Checks that an application may be invited; returns its email. Called before the server asks
--- Supabase Auth for an invitation link, so nothing is created for an application that isn't approved.
-create function admin.invitable(app uuid) returns jsonb
+-- Staff check a handle while preparing an account. "available" is the only answer that can be saved.
+create function admin.handle_state(candidate text) returns text
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform admin.require();
+  return private.handle_state(candidate, null);
+end $$;
+
+-- Checks that an application may become an account; returns its email and any existing auth user.
+-- Called before the server asks Supabase Auth for a user, so nothing is created without approval.
+create function admin.creatable(app uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare a record; existing uuid;
 begin
@@ -94,57 +102,116 @@ begin
   if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
   if a.status <> 'Approved' then raise exception 'Approve the application first' using errcode = '42501'; end if;
   select id into existing from auth.users where lower(email) = lower(a.email);
-  if exists (select 1 from public.members m where (m.application_id = app or m.id = existing) and m.status <> 'invited') then
-    raise exception 'Already a member' using errcode = '23505';
+  if exists (select 1 from public.members m where m.application_id = app or m.id = existing) then
+    raise exception 'This application already has an account' using errcode = '23505';
   end if;
   return jsonb_build_object('email', a.email, 'user', existing);
 end $$;
 
--- Records an invitation once Supabase Auth has created (or found) the user and issued the link.
-create function admin.record_invitation(app uuid, auth_user uuid, expires timestamptz, token_hash text) returns int
+-- Creates the member account from an approved application: the handle and the profile details staff
+-- chose to carry over, each with its audience. Nothing else from the application is copied. The
+-- account opens only when its access code is used.
+create function admin.create_member(app uuid, auth_user uuid, handle text, profile jsonb) returns int
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := admin.require(); a record; m public.members;
+declare a record; m public.members; state text;
 begin
-  select id, email, "fullName" as full_name, city, country, status into a from intake.applications where id = app for update;
+  perform admin.require();
+  select id, email, status into a from intake.applications where id = app for update;
   if not found or a.status <> 'Approved' then raise exception 'Approve the application first' using errcode = '42501'; end if;
   if (select lower(email) from auth.users where id = auth_user) is distinct from a.email then
     raise exception 'Email mismatch' using errcode = '42501';
   end if;
-  select * into m from public.members where id = auth_user;
-  if found and m.status <> 'invited' then raise exception 'Already a member' using errcode = '23505'; end if;
-  if not found then
-    insert into public.members (id, application_id) values (auth_user, app) returning * into m;
-    insert into public.profiles (member_id, full_name, city, country)
-      values (auth_user, left(a.full_name, 120), left(a.city, 80), left(a.country, 80));
+  if exists (select 1 from public.members x where x.application_id = app or x.id = auth_user) then
+    raise exception 'This application already has an account' using errcode = '23505';
   end if;
-  update admin.invitations set revoked_at = now() where member_id = auth_user and accepted_at is null and revoked_at is null;
-  insert into admin.invitations (member_id, application_id, email, token_hash, created_by, expires_at)
-    values (auth_user, app, a.email, token_hash, me, least(expires, now() + interval '7 days'));
-  perform admin.log(case when m.invited_at < now() - interval '1 second' then 'member.reinvited' else 'member.invited' end,
-    auth_user, 'application', app, '');
+  state := private.handle_state(handle, null);
+  if state <> 'available' then
+    raise exception '%', case state when 'taken' then 'That handle is already taken' when 'reserved' then 'That handle is reserved'
+      else 'That handle isn''t valid' end using errcode = '22023';
+  end if;
+  if length(btrim(coalesce(profile ->> 'full_name', ''))) = 0 then raise exception 'Add a name' using errcode = '22023'; end if;
+  insert into public.members (id, application_id) values (auth_user, app) returning * into m;
+  insert into public.profiles (member_id, handle, full_name, preferred_name, headline, company, industry, city, country,
+      bio, currently, interests, links, visibility, show_currently, show_interests, show_links)
+    values (auth_user, handle, profile ->> 'full_name', coalesce(profile ->> 'preferred_name', ''),
+      coalesce(profile ->> 'headline', ''), coalesce(profile ->> 'company', ''), coalesce(profile ->> 'industry', ''),
+      coalesce(profile ->> 'city', ''), coalesce(profile ->> 'country', ''), coalesce(profile ->> 'bio', ''),
+      coalesce(profile ->> 'currently', ''),
+      array(select jsonb_array_elements_text(coalesce(profile -> 'interests', '[]'))), coalesce(profile -> 'links', '[]'),
+      coalesce(profile ->> 'visibility', 'members'), coalesce(profile ->> 'show_currently', 'connections'),
+      coalesce(profile ->> 'show_interests', 'members'), coalesce(profile ->> 'show_links', 'connections'));
+  insert into public.member_settings (member_id) values (auth_user);
+  perform admin.log('member.created', auth_user, 'application', app, '');
   return m.number;
 end $$;
 
--- The open invitation behind a link, for the server before anyone is signed in. It needs the hash of
--- a token only the invited person was sent; it returns nothing for a used, revoked or expired one.
-create function admin.open_invitation(token text) returns jsonb
-language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('email', i.email, 'name', coalesce(nullif(p.preferred_name, ''), split_part(p.full_name, ' ', 1)),
-      'expires_at', i.expires_at)
-  from admin.invitations i
-  join public.members m on m.id = i.member_id and m.status = 'invited'
-  join public.profiles p on p.member_id = m.id
-  where i.token_hash = token and i.accepted_at is null and i.revoked_at is null and i.expires_at > now()
-$$;
+-- A new access code replaces the one before it. For an account that hasn't been opened yet, or an
+-- active member who can't get in (staff then pass the code on personally, instead of an email).
+create function admin.issue_code(member uuid, code_hash text, expires timestamptz) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := admin.require(); m public.members; closes timestamptz := least(expires, now() + interval '7 days');
+begin
+  select * into m from public.members where id = member for update;
+  if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
+  if m.status not in ('invited', 'active') then raise exception 'This membership is %', m.status using errcode = '22023'; end if;
+  if m.designation = 'founder' and m.id <> me then raise exception 'Only the founder can do that' using errcode = '42501'; end if;
+  update admin.access_codes c set revoked_at = now() where c.member_id = member and c.used_at is null and c.revoked_at is null;
+  insert into admin.access_codes (member_id, code_hash, created_by, expires_at) values (member, code_hash, me, closes);
+  perform admin.log('code.issued', member, 'member', member, case m.status when 'active' then 'Recovery' else 'First sign-in' end);
+  return jsonb_build_object('expires_at', closes);
+end $$;
 
-create function admin.revoke_invitation(member uuid) returns void
+create function admin.member_email(member uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform admin.require();
+  return (select lower(u.email) from auth.users u join public.members m on m.id = u.id where m.id = member);
+end $$;
+
+create function admin.revoke_code(member uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   perform admin.require();
-  update admin.invitations set revoked_at = now() where member_id = member and accepted_at is null and revoked_at is null;
-  if not found then raise exception 'No open invitation' using errcode = 'P0002'; end if;
-  update public.members set status = 'revoked', status_changed_at = now() where id = member and status = 'invited';
-  perform admin.log('invitation.revoked', member, 'member', member, '');
+  update admin.access_codes c set revoked_at = now() where c.member_id = member and c.used_at is null and c.revoked_at is null;
+  if not found then raise exception 'No open code' using errcode = 'P0002'; end if;
+  perform admin.log('code.withdrawn', member, 'member', member, '');
+end $$;
+
+-- Signing in with a code, before anyone is authenticated: the server calls these with the keyed hash.
+-- A wrong code counts against the open one, which locks after five; the answer never says why.
+create function admin.check_code(address text, hash text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare c admin.access_codes;
+begin
+  select ac.* into c from admin.access_codes ac
+    join public.members m on m.id = ac.member_id and m.status in ('invited', 'active')
+    join auth.users u on u.id = m.id
+    where lower(u.email) = lower(btrim(address)) and ac.used_at is null and ac.revoked_at is null
+    for update of ac;
+  if not found or c.expires_at <= now() or c.attempts >= 5 then return null; end if;
+  if c.code_hash <> hash then
+    update admin.access_codes set attempts = attempts + 1 where id = c.id;
+    return null;
+  end if;
+  return c.member_id;
+end $$;
+
+-- Uses the code up. The server sets the member's own password in the same transaction, so a code is
+-- never spent without a credential to show for it. First use opens the account.
+create function admin.redeem_code(address text, hash text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare who uuid := admin.check_code(address, hash); was text;
+begin
+  if who is null then return null; end if;
+  update admin.access_codes c set used_at = now() where c.member_id = who and c.used_at is null and c.revoked_at is null;
+  select status into was from public.members where id = who for update;
+  if was = 'invited' then
+    update public.members set status = 'active', joined_at = now(), status_changed_at = now() where id = who;
+    perform private.notify(who, 'membership', 'membership.welcome', null, who, '/app/account');
+  end if;
+  insert into admin.actions (actor, action, target_member, target_kind, target_id, note)
+    values (who, 'code.used', who, 'member', who, case was when 'active' then 'Recovery' else 'First sign-in' end);
+  return who;
 end $$;
 
 -- suspend: active -> suspended; reinstate: suspended -> active; revoke: anything -> revoked.
@@ -164,7 +231,7 @@ begin
   if target is null then raise exception 'Not possible from %', m.status using errcode = '22023'; end if;
   update public.members set status = target, status_changed_at = now() where id = member;
   if target = 'revoked' then
-    update admin.invitations set revoked_at = now() where member_id = member and revoked_at is null and accepted_at is null;
+    update admin.access_codes c set revoked_at = now() where c.member_id = member and c.revoked_at is null and c.used_at is null;
   end if;
   perform admin.log('member.' || change, member, 'member', member, note);
   return target;
@@ -302,7 +369,7 @@ begin
   insert into public.concierge_messages (request_id, from_member, body) values (request, false, btrim(body));
   update public.concierge_requests set status = case when status = 'submitted' then 'under_review' else status end
     where id = request;
-  perform private.notify(member, 'concierge', 'concierge.message', null, request, '/concierge/' || request);
+  perform private.notify(member, 'concierge', 'concierge.message', null, request, '/app/concierge/' || request);
   perform admin.log('concierge.replied', member, 'concierge', request, '');
 end $$;
 
@@ -317,7 +384,7 @@ begin
   update public.concierge_requests r set status = new_status where r.id = request and r.status <> new_status
     returning r.member_id into member;
   if not found then return; end if;
-  perform private.notify(member, 'concierge', 'concierge.status', null, request, '/concierge/' || request);
+  perform private.notify(member, 'concierge', 'concierge.status', null, request, '/app/concierge/' || request);
   perform admin.log('concierge.' || new_status, member, 'concierge', request, note);
 end $$;
 
@@ -332,7 +399,7 @@ begin
   insert into public.concierge_proposals (request_id, title, details, starts_at, ends_at, location)
     values (request, btrim(title), coalesce(details, ''), starts, ends, coalesce(location, '')) returning id into pid;
   update public.concierge_requests set status = 'awaiting_member' where id = request;
-  perform private.notify(member, 'concierge', 'concierge.proposal', null, request, '/concierge/' || request);
+  perform private.notify(member, 'concierge', 'concierge.proposal', null, request, '/app/concierge/' || request);
   perform admin.log('concierge.proposed', member, 'concierge', request, title);
   return pid;
 end $$;
@@ -365,8 +432,8 @@ begin
     'joined_by_week', (select coalesce(jsonb_agg(jsonb_build_object('week', w, 'count', n) order by w), '[]') from
       (select date_trunc('week', joined_at)::date w, count(*) n from public.members
         where joined_at > now() - interval '8 weeks' group by 1) s),
-    'open_invitations', (select count(*) from admin.invitations where accepted_at is null and revoked_at is null
-      and expires_at > now()),
+    'open_codes', (select count(*) from admin.access_codes where used_at is null and revoked_at is null
+      and attempts < 5 and expires_at > now()),
     'open_reports', (select count(*) from public.reports where status in ('open', 'reviewing')),
     'concierge', (select coalesce(jsonb_object_agg(status, n), '{}') from
       (select status, count(*) n from public.concierge_requests group by status) s),
@@ -390,26 +457,31 @@ begin
 end $$;
 
 -- Founder bootstrap: run once as the database owner in the SQL editor. Never granted to the app.
-create function admin.bootstrap_founder(founder_email text) returns int
+-- The founder's account is active straight away, as membership 000001 with the reserved handle.
+create function admin.bootstrap_founder(founder_email text, founder_name text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare uid uuid;
+declare uid uuid; reserved text;
 begin
   select id into uid from auth.users where lower(email) = lower(btrim(founder_email));
   if not found then raise exception 'Create the founder''s auth user first'; end if;
+  if length(btrim(coalesce(founder_name, ''))) = 0 then raise exception 'Add the founder''s name'; end if;
+  select r.handle into strict reserved from admin.reserved_handles r where r.member_number = 1;
   insert into admin.staff (user_id, role, note) values (uid, 'founder', 'bootstrap')
     on conflict (user_id) do update set role = 'founder';
   insert into intake.admins (user_id) values (uid) on conflict do nothing;
-  insert into public.members (id, number, status, designation, activated_at)
-    values (uid, 1, 'onboarding', 'founder', now())
-    on conflict (id) do update set number = 1, designation = 'founder';
-  insert into public.profiles (member_id) values (uid) on conflict do nothing;
+  insert into public.members (id, number, status, designation, joined_at) values (uid, 1, 'active', 'founder', now())
+    on conflict (id) do update set number = 1, designation = 'founder', status = 'active',
+      joined_at = coalesce(public.members.joined_at, now());
+  insert into public.profiles (member_id, full_name, handle) values (uid, btrim(founder_name), reserved)
+    on conflict (member_id) do update set handle = coalesce(public.profiles.handle, reserved),
+      full_name = coalesce(nullif(public.profiles.full_name, ''), excluded.full_name);
   insert into public.member_settings (member_id) values (uid) on conflict do nothing;
-  return 1;
+  return '@' || (select p.handle from public.profiles p where p.member_id = uid);
 end $$;
 
 revoke all on all functions in schema admin from public, anon, authenticated;
 grant execute on all functions in schema admin to circles_web;
-revoke execute on function admin.bootstrap_founder(text) from circles_web;
+revoke execute on function admin.bootstrap_founder(text, text) from circles_web;
 
 -- Photos -----------------------------------------------------------------------------------------
 
@@ -427,7 +499,7 @@ create policy "circles: read post photos" on storage.objects for select to authe
 create policy "circles: upload own photos" on storage.objects for insert to authenticated with check (
   bucket_id in ('avatars', 'media') and (storage.foldername(name))[1] = (select auth.uid())::text
   and name ~ '^[0-9a-f-]{36}/[a-z0-9-]{8,64}[.](jpg|webp|png)$'
-  and private.status((select auth.uid())) in ('onboarding', 'active'));
+  and (select private.is_active()));
 create policy "circles: delete own photos" on storage.objects for delete to authenticated using (
   bucket_id in ('avatars', 'media') and (storage.foldername(name))[1] = (select auth.uid())::text);
 

@@ -38,7 +38,7 @@ export async function signOut() {
 }
 
 export async function signOutEverywhere() {
-  const v = await requireMember("/account");
+  const v = await requireMember("/app/account");
   await v.supabase.auth.signOut({ scope: "global" });
   redirect("/sign-in?signed=out");
 }
@@ -71,7 +71,7 @@ export async function setNewPassword(_: FormState, form: FormData): Promise<Form
   if (problem) return { error: problem };
   const { error } = await v.supabase.auth.updateUser({ password: field(form, "password") });
   if (error) return { error: error.code === "same_password" ? "Choose a password you haven't used here." : "Your link has expired. Ask for a new one." };
-  redirect(v.member.status === "active" ? "/account?password=changed" : "/today");
+  redirect(v.member.status === "active" ? "/app/account?password=changed" : "/app/today");
 }
 
 /** Step one after the invitation link: choose a password and accept the terms. */
@@ -149,12 +149,12 @@ export async function completeProfile(_: FormState, form: FormData): Promise<For
   if (error) return { error: error.code === "23505" ? "That handle is already taken. Try another." : friendly(error) };
   const { error: failed } = await v.supabase.rpc("complete_profile");
   if (failed) return { error: friendly(failed) };
-  redirect("/today?welcome=1");
+  redirect("/app/today?welcome=1");
 }
 
 /** Deleting an account: the password again, then everything that belonged to the member goes. */
 export async function deleteAccount(_: FormState, form: FormData): Promise<FormState> {
-  const v = await requireMember("/account/delete");
+  const v = await requireMember("/app/account/delete");
   if (v.member.designation === "founder")
     return { error: "The founder's account can't be deleted here." };
   if (field(form, "confirm") !== "DELETE") return { error: "Type DELETE to confirm." };

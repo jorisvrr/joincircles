@@ -5,15 +5,15 @@ import { Icon, type IconName } from "./icons";
 import { useLive } from "./live";
 
 const tabs: [string, string, IconName][] = [
-  ["/today", "Today", "today"],
-  ["/concierge", "Concierge", "concierge"],
-  ["/plans", "Plans", "plans"],
-  ["/network", "Network", "network"],
-  ["/search", "Search", "search"],
+  ["/app/today", "Today", "today"],
+  ["/app/concierge", "Concierge", "concierge"],
+  ["/app/plans", "Plans", "plans"],
+  ["/app/network", "Network", "network"],
+  ["/app/search", "Search", "search"],
 ];
 const current = (path: string, href: string) =>
   path === href || path.startsWith(href + "/") ||
-  (href === "/network" && /^\/(people|posts|gatherings|messages)(\/|$)/.test(path));
+  (href === "/app/network" && /^\/(people|posts|gatherings|messages)(\/|$)/.test(path));
 
 export function TabBar() {
   const path = usePathname();
@@ -33,15 +33,15 @@ export function Sidebar() {
   const path = usePathname();
   const live = useLive();
   const extra: [string, string, IconName, boolean][] = [
-    ["/messages", "Messages", "messages", !!live?.messages],
-    ["/notifications", "Notifications", "bell", !!live?.notifications],
-    ["/account", "Account", "people", false],
+    ["/app/messages", "Messages", "messages", !!live?.messages],
+    ["/app/notifications", "Notifications", "bell", !!live?.notifications],
+    ["/app/account", "Account", "people", false],
   ];
   return (
     <nav className="sidebar" aria-label="Circles">
       <span className="wordmark">circles</span>
       {tabs.map(([href, label, icon]) => (
-        <Link key={href} className="nav" href={href} aria-current={current(path, href) && !path.startsWith("/messages") ? "page" : undefined}>
+        <Link key={href} className="nav" href={href} aria-current={current(path, href) && !path.startsWith("/app/messages") ? "page" : undefined}>
           <Icon name={icon} />
           {label}
         </Link>

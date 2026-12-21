@@ -32,18 +32,18 @@ export const viewer = cache(async (): Promise<Viewer | null> => {
 const home: Record<string, string> = {
   invited: "/activate",
   onboarding: "/welcome",
-  suspended: "/paused",
-  revoked: "/paused",
+  suspended: "/app/paused",
+  revoked: "/app/paused",
 };
 
 /** Pages inside Circles: active members only. Everyone else goes where they belong. */
 export async function requireMember(path?: string) {
   const v = await viewer();
   if (!v) {
-    const here = path ?? (await headers()).get("x-circles-path") ?? "/today";
+    const here = path ?? (await headers()).get("x-circles-path") ?? "/app/today";
     redirect("/sign-in?next=" + encodeURIComponent(here));
   }
-  if (v.member.status !== "active") redirect(home[v.member.status] ?? "/paused");
+  if (v.member.status !== "active") redirect(home[v.member.status] ?? "/app/paused");
   return v;
 }
 
@@ -52,6 +52,6 @@ export async function requireStatus(status: "invited" | "onboarding") {
   const v = await viewer();
   if (!v) redirect("/sign-in");
   if (v.member.status !== status)
-    redirect(v.member.status === "active" ? "/today" : (home[v.member.status] ?? "/paused"));
+    redirect(v.member.status === "active" ? "/app/today" : (home[v.member.status] ?? "/app/paused"));
   return v;
 }

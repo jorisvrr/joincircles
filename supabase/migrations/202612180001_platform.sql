@@ -53,11 +53,10 @@ create table public.members (
   id uuid primary key references auth.users on delete cascade,
   number int not null unique default nextval('public.membership_number') check (number > 0),
   status text not null default 'invited'
-    check (status in ('invited', 'onboarding', 'active', 'suspended', 'revoked')),
+    check (status in ('invited', 'active', 'suspended', 'revoked')),
   designation text not null default 'member' check (designation in ('member', 'founder')),
   application_id uuid unique,
   invited_at timestamptz not null default now(),
-  activated_at timestamptz,
   joined_at timestamptz,
   status_changed_at timestamptz not null default now()
 );
@@ -131,20 +130,21 @@ create table admin.actions (
 );
 create index on admin.actions (created_at desc);
 create index on admin.actions (target_member, created_at desc);
-create table admin.invitations (
+-- Temporary access codes: single use, short-lived, locked after five wrong tries. Only a keyed hash
+-- (HMAC-SHA256 under a server secret, bound to the email address) is stored, never the code.
+create table admin.access_codes (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references public.members on delete cascade,
-  application_id uuid,
-  email text not null,
-  -- SHA-256 of the single-use token in the invitation link; the token itself is never stored.
-  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  code_hash text not null check (code_hash ~ '^[0-9a-f]{64}$'),
+  attempts int not null default 0,
   created_by uuid not null,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
-  accepted_at timestamptz,
+  used_at timestamptz,
   revoked_at timestamptz
 );
-create index on admin.invitations (member_id, created_at desc);
+create index on admin.access_codes (member_id, created_at desc);
+create unique index access_codes_one_open on admin.access_codes (member_id) where used_at is null and revoked_at is null;
 create table admin.reserved_handles (
   handle text primary key,
   member_number int
@@ -157,7 +157,7 @@ insert into admin.reserved_handles values ('joris', 1);
 
 alter table admin.staff enable row level security;
 alter table admin.actions enable row level security;
-alter table admin.invitations enable row level security;
+alter table admin.access_codes enable row level security;
 alter table admin.reserved_handles enable row level security;
 
 -- Relationship helpers ----------------------------------------------------------------------------
@@ -509,7 +509,7 @@ create table public.notifications (
   kind text not null check (kind ~ '^[a-z_]+[.][a-z_]+$'),
   actor uuid references public.members on delete cascade,
   subject_id uuid,
-  link text not null default '/today' check (link ~ '^/[a-z0-9/_@.-]*$'),
+  link text not null default '/app/today' check (link ~ '^/app(/[a-z0-9/_@.-]*)?$'),
   created_at timestamptz not null default now(),
   read_at timestamptz,
   pushed_at timestamptz
@@ -535,7 +535,7 @@ declare s public.member_settings;
 begin
   if recipient is null or recipient = actor then return; end if;
   if actor is not null and private.blocked(recipient, actor) then return; end if;
-  if coalesce(private.status(recipient), '') not in ('active', 'onboarding') then return; end if;
+  if not private.is_active(recipient) then return; end if;
   select * into s from public.member_settings where member_id = recipient;
   if found and ((category = 'network' and not s.notify_network) or (category = 'gatherings' and not s.notify_gatherings)
     or (category = 'concierge' and not s.notify_concierge) or (category = 'travel' and not s.notify_travel)) then
@@ -663,7 +663,7 @@ create policy own on public.members for select to authenticated using (id = (sel
 
 create policy own_read on public.profiles for select to authenticated using (member_id = (select auth.uid()));
 create policy own_write on public.profiles for update to authenticated
-  using (member_id = (select auth.uid()) and private.status((select auth.uid())) in ('onboarding', 'active'))
+  using (member_id = (select auth.uid()) and (select private.is_active()))
   with check (member_id = (select auth.uid()));
 
 create policy own_read on public.member_settings for select to authenticated using (member_id = (select auth.uid()));
@@ -746,7 +746,7 @@ create policy readable on public.messages for select to authenticated using (
     else false end);
 
 create policy own on public.notifications for select to authenticated
-  using (recipient = (select auth.uid()) and private.status((select auth.uid())) in ('active', 'onboarding'));
+  using (recipient = (select auth.uid()) and (select private.is_active()));
 create policy own_update on public.notifications for update to authenticated
   using (recipient = (select auth.uid())) with check (recipient = (select auth.uid()));
 create policy own_delete on public.notifications for delete to authenticated using (recipient = (select auth.uid()));
@@ -826,7 +826,7 @@ begin
       insert into public.mentions (post_id, member_id, author) values (new.id, target, new.author)
       on conflict do nothing;
       if found then
-        perform private.notify(target, 'network', 'post.mention', new.author, new.id, '/posts/' || new.id);
+        perform private.notify(target, 'network', 'post.mention', new.author, new.id, '/app/posts/' || new.id);
       end if;
     end if;
   end loop;
@@ -842,7 +842,7 @@ begin
   select * into post from public.posts where id = new.post_id;
   if tg_op = 'INSERT' then
     perform private.throttle('comment', 200, interval '1 day');
-    perform private.notify(post.author, 'network', 'post.comment', new.author, post.id, '/posts/' || post.id);
+    perform private.notify(post.author, 'network', 'post.comment', new.author, post.id, '/app/posts/' || post.id);
   end if;
   for target in select p.member_id from public.profiles p where p.handle = any (private.mentioned(new.body))
   loop
@@ -850,7 +850,7 @@ begin
       insert into public.mentions (comment_id, member_id, author) values (new.id, target, new.author)
       on conflict do nothing;
       if found then
-        perform private.notify(target, 'network', 'comment.mention', new.author, post.id, '/posts/' || post.id);
+        perform private.notify(target, 'network', 'comment.mention', new.author, post.id, '/app/posts/' || post.id);
       end if;
     end if;
   end loop;
@@ -877,7 +877,7 @@ begin
   else return null; end if;
   for guest in select member_id from public.gathering_guests where gathering_id = new.id and state in ('attending', 'invited', 'requested')
   loop
-    perform private.notify(guest, 'gatherings', kind, new.host, new.id, '/gatherings/' || new.id);
+    perform private.notify(guest, 'gatherings', kind, new.host, new.id, '/app/gatherings/' || new.id);
   end loop;
   return null;
 end $$;
@@ -897,60 +897,28 @@ create trigger created after insert on public.gatherings for each row execute fu
 
 -- API functions (callable by members through PostgREST /rpc) ------------------------------------
 
--- Activation: an invited member who has set a password becomes 'onboarding'.
-create function public.activate() returns text
-language plpgsql security definer set search_path = '' as $$
-declare me uuid := auth.uid(); inv admin.invitations;
+-- What a handle is to a member (or to someone about to become one, with a null uid).
+create function private.handle_state(candidate text, uid uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare h text := lower(ltrim(btrim(candidate), '@')); holder int; owner uuid;
 begin
-  if private.status(me) is distinct from 'invited' then return private.status(me); end if;
-  select * into inv from admin.invitations where member_id = me and accepted_at is null and revoked_at is null
-    order by created_at desc limit 1;
-  if not found or inv.expires_at < now() then
-    raise exception 'This invitation is no longer valid' using errcode = '42501';
-  end if;
-  if (select lower(email) from auth.users where id = me) <> lower(inv.email) then
-    raise exception 'This invitation is for another email address' using errcode = '42501';
-  end if;
-  update admin.invitations set accepted_at = now() where id = inv.id;
-  update public.members set status = 'onboarding', activated_at = now(), status_changed_at = now() where id = me;
-  insert into public.member_settings (member_id) values (me) on conflict do nothing;
-  return 'onboarding';
-end $$;
-
--- Completing the profile (a name and a handle at least) opens Circles.
-create function public.complete_profile() returns text
-language plpgsql security definer set search_path = '' as $$
-declare me uuid := auth.uid(); p public.profiles;
-begin
-  if private.status(me) is distinct from 'onboarding' then return private.status(me); end if;
-  select * into p from public.profiles where member_id = me;
-  if p.handle is null or length(p.full_name) < 1 then
-    raise exception 'Add your name and a handle first' using errcode = '22023';
-  end if;
-  update public.members set status = 'active', joined_at = coalesce(joined_at, now()), status_changed_at = now()
-    where id = me;
-  perform private.notify(me, 'membership', 'membership.welcome', null, me, '/account');
-  return 'active';
+  if h !~ '^[a-z0-9_.]{1,30}$' then return 'format'; end if;
+  if h ~ '^[.]' or h ~ '[.]$' or strpos(h, '..') > 0 then return 'periods'; end if;
+  select member_id into owner from public.profiles where handle = h;
+  if owner = uid then return 'yours'; end if;
+  if owner is not null then return 'taken'; end if;
+  select member_number into holder from admin.reserved_handles where handle = h;
+  if found and holder is distinct from (select number from public.members where id = uid) then return 'reserved'; end if;
+  return 'available';
 end $$;
 
 -- Volatile, not stable: the rate limit writes, and PostgREST runs stable functions read-only.
 create function public.handle_available(candidate text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare h text := lower(ltrim(btrim(candidate), '@')); holder int; mine int; owner uuid;
 begin
-  if private.status(auth.uid()) not in ('onboarding', 'active') then return 'unavailable'; end if;
+  if not private.is_active() then return 'unavailable'; end if;
   perform private.throttle('handle_check', 120, interval '10 minutes');
-  if h !~ '^[a-z0-9_.]{1,30}$' then return 'format'; end if;
-  if h ~ '^[.]' or h ~ '[.]$' or strpos(h, '..') > 0 then return 'periods'; end if;
-  select member_id into owner from public.profiles where handle = h;
-  if owner = auth.uid() then return 'yours'; end if;
-  if owner is not null then return 'taken'; end if;
-  select member_number into holder from admin.reserved_handles where handle = h;
-  if found then
-    select number into mine from public.members where id = auth.uid();
-    if holder is null or holder <> mine then return 'reserved'; end if;
-  end if;
-  return 'available';
+  return private.handle_state(candidate, auth.uid());
 end $$;
 
 create function public.request_connection(target uuid, message text default '') returns text
@@ -965,13 +933,13 @@ begin
     and greatest(requester, addressee) = greatest(me, target) for update;
   if not found then
     insert into public.connections (requester, addressee, note) values (me, target, left(coalesce(message, ''), 300));
-    perform private.notify(target, 'network', 'connection.request', me, me, '/network/requests');
+    perform private.notify(target, 'network', 'connection.request', me, me, '/app/network/requests');
     return 'pending';
   end if;
   if c.status = 'accepted' then return 'accepted'; end if;
   if c.status = 'pending' and c.addressee = me then
     update public.connections set status = 'accepted', responded_at = now() where id = c.id;
-    perform private.notify(target, 'network', 'connection.accepted', me, me, '/people/' || me);
+    perform private.notify(target, 'network', 'connection.accepted', me, me, '/app/people/' || me);
     return 'accepted';
   end if;
   if c.status = 'pending' then return 'pending'; end if;
@@ -979,7 +947,7 @@ begin
   if c.addressee = me or c.responded_at < now() - interval '30 days' then
     update public.connections set requester = me, addressee = target, status = 'pending',
       note = left(coalesce(message, ''), 300), created_at = now(), responded_at = null where id = c.id;
-    perform private.notify(target, 'network', 'connection.request', me, me, '/network/requests');
+    perform private.notify(target, 'network', 'connection.request', me, me, '/app/network/requests');
   end if;
   return 'pending';
 end $$;
@@ -992,7 +960,7 @@ begin
     where requester = requester_id and addressee = me and status = 'pending';
   if not found then raise exception 'No such request' using errcode = 'P0002'; end if;
   if accept then
-    perform private.notify(requester_id, 'network', 'connection.accepted', me, me, '/people/' || me);
+    perform private.notify(requester_id, 'network', 'connection.accepted', me, me, '/app/people/' || me);
   end if;
   return case when accept then 'accepted' else 'declined' end;
 end $$;
@@ -1129,7 +1097,7 @@ begin
         returning id into cid;
       insert into public.conversation_members (conversation_id, member_id, state)
         values (cid, me, 'request_out'), (cid, target, 'request_in');
-      perform private.notify(target, 'network', 'message.request', me, cid, '/messages/' || cid);
+      perform private.notify(target, 'network', 'message.request', me, cid, '/app/messages/' || cid);
     end if;
   elsif private.connected(me, target) then
     -- Connected since the request: open it up for both.
@@ -1242,7 +1210,7 @@ begin
       where public.gathering_guests.state in ('declined', 'left', 'requested');
     if found then
       n := n + 1;
-      perform private.notify(guest, 'gatherings', 'gathering.invited', me, gathering, '/gatherings/' || gathering);
+      perform private.notify(guest, 'gatherings', 'gathering.invited', me, gathering, '/app/gatherings/' || gathering);
     end if;
   end loop;
   return n;
@@ -1262,14 +1230,14 @@ begin
   if prior = 'attending' then return 'attending'; end if;
   if prior = 'invited' or g.approval = 'direct' then
     perform private.seat(gathering, me, null);
-    perform private.notify(g.host, 'gatherings', 'gathering.joined', me, gathering, '/gatherings/' || gathering);
+    perform private.notify(g.host, 'gatherings', 'gathering.joined', me, gathering, '/app/gatherings/' || gathering);
     return 'attending';
   end if;
   perform private.throttle('join_request', 30, interval '1 day');
   insert into public.gathering_guests (gathering_id, member_id, state, note)
     values (gathering, me, 'requested', left(coalesce(note, ''), 300))
   on conflict (gathering_id, member_id) do update set state = 'requested', note = excluded.note, updated_at = now();
-  perform private.notify(g.host, 'gatherings', 'gathering.request', me, gathering, '/gatherings/' || gathering);
+  perform private.notify(g.host, 'gatherings', 'gathering.request', me, gathering, '/app/gatherings/' || gathering);
   return 'requested';
 end $$;
 
@@ -1295,7 +1263,7 @@ begin
   end if;
   if accept then
     perform private.seat(gathering, guest, me);
-    perform private.notify(guest, 'gatherings', 'gathering.accepted', me, gathering, '/gatherings/' || gathering);
+    perform private.notify(guest, 'gatherings', 'gathering.accepted', me, gathering, '/app/gatherings/' || gathering);
     return 'attending';
   end if;
   update public.gathering_guests set state = 'declined', updated_at = now()
@@ -1424,7 +1392,7 @@ grant insert (kind, title, details, location, starts_at, ends_at, status),
 grant insert (plan_id, position, starts_at, title, details, location),
   update (position, starts_at, title, details, location) on public.itinerary_items to authenticated;
 
-grant execute on function public.activate(), public.complete_profile(), public.handle_available(text),
+grant execute on function public.handle_available(text),
   public.request_connection(uuid, text), public.respond_connection(uuid, boolean), public.remove_connection(uuid),
   public.block_member(uuid), public.unblock_member(uuid), public.my_blocks(), public.report(text, uuid, text, text),
   public.send_message(uuid, text, uuid), public.start_conversation(uuid, text, uuid),

@@ -52,7 +52,7 @@ self.addEventListener("fetch", (event) => {
 
 /** Only a path on this origin may be opened from a notification. */
 function safePath(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/notifications";
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/app/notifications";
   return value;
 }
 

@@ -248,7 +248,7 @@ export async function block(target: string): Promise<Result> {
   if (!uuid.safeParse(target).success) return;
   const { error } = await as((v) => v.supabase.rpc("block_member", { target }));
   if (error) return { error };
-  redirect("/network?blocked=1");
+  redirect("/app/network?blocked=1");
 }
 
 export async function unblock(target: string): Promise<Result> {
@@ -291,7 +291,7 @@ export async function startConversation(_: FormState, form: FormData): Promise<F
   );
   if (error) return { error };
   await afterMessage(v, data as string);
-  redirect("/messages/" + data);
+  redirect("/app/messages/" + data);
 }
 
 async function afterMessage(v: Viewer, conversation: string) {
@@ -320,7 +320,7 @@ export async function answerRequest(conversation: string, accept: boolean): Prom
   if (!uuid.safeParse(conversation).success) return;
   const { error } = await as((v) => v.supabase.rpc("respond_request", { conversation, accept }));
   if (error) return { error };
-  if (!accept) redirect("/messages");
+  if (!accept) redirect("/app/messages");
   refresh();
 }
 
@@ -416,7 +416,7 @@ export async function createGathering(_: FormState, form: FormData): Promise<For
   if (error) return { error: friendly(error) };
   if (g.place || g.arrangements)
     await v.supabase.from("gathering_details").update({ place: g.place, arrangements: g.arrangements }).eq("gathering_id", data.id);
-  redirect("/gatherings/" + data.id + "?created=1");
+  redirect("/app/gatherings/" + data.id + "?created=1");
 }
 
 export async function updateGathering(_: FormState, form: FormData): Promise<FormState> {
@@ -447,7 +447,7 @@ export async function updateGathering(_: FormState, form: FormData): Promise<For
   await v.supabase.from("gathering_details").update({ place: g.place, arrangements: g.arrangements }).eq("gathering_id", id);
   const { data: guests } = await v.supabase.from("gathering_guests").select("member_id").eq("gathering_id", id);
   push(...(guests ?? []).map((x) => x.member_id));
-  redirect("/gatherings/" + id + "?saved=1");
+  redirect("/app/gatherings/" + id + "?saved=1");
 }
 
 export async function invite(gathering: string, members: string[]): Promise<{ error?: string; invited?: number }> {
@@ -497,7 +497,7 @@ export async function cancelGathering(_: FormState, form: FormData): Promise<For
   if (error) return { error };
   const { data: guests } = await v.supabase.from("gathering_guests").select("member_id").eq("gathering_id", gathering);
   push(...(guests ?? []).map((x) => x.member_id));
-  redirect("/gatherings/" + gathering);
+  redirect("/app/gatherings/" + gathering);
 }
 
 // Concierge ----------------------------------------------------------------------------------------
@@ -535,7 +535,7 @@ export async function createConciergeRequest(_: FormState, form: FormData): Prom
     .select("id")
     .single();
   if (error) return { error: friendly(error) };
-  redirect("/concierge/" + data.id + "?sent=1");
+  redirect("/app/concierge/" + data.id + "?sent=1");
 }
 
 export async function conciergeReply(_: FormState, form: FormData): Promise<FormState> {
@@ -593,7 +593,7 @@ export async function createPlan(_: FormState, form: FormData): Promise<FormStat
     }),
   );
   if (error) return { error };
-  redirect("/plans?added=1");
+  redirect("/app/plans?added=1");
 }
 
 export async function deletePlan(id: string): Promise<Result> {
@@ -612,7 +612,7 @@ export async function readAllNotifications(): Promise<Result> {
 }
 
 export async function openNotification(id: string, link: string) {
-  if (!uuid.safeParse(id).success || !/^\/[a-z0-9/_@.-]*$/.test(link)) redirect("/notifications");
+  if (!uuid.safeParse(id).success || !/^\/[a-z0-9/_@.-]*$/.test(link)) redirect("/app/notifications");
   const v = await requireMember();
   await v.supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id).is("read_at", null);
   redirect(link);

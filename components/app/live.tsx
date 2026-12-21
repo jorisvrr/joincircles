@@ -127,7 +127,7 @@ export function Seen({ kind }: { kind: "notifications" | "messages" }) {
 export function Bell() {
   const live = useLive();
   return (
-    <a className="round" href="/notifications" aria-label={live?.notifications ? "Notifications, new" : "Notifications"}>
+    <a className="round" href="/app/notifications" aria-label={live?.notifications ? "Notifications, new" : "Notifications"}>
       <Icon name="bell" />
       {live?.notifications && <span className="dot" />}
     </a>
@@ -137,7 +137,7 @@ export function Bell() {
 export function MessagesButton() {
   const live = useLive();
   return (
-    <a className="round" href="/messages" aria-label={live?.messages ? "Messages, unread" : "Messages"}>
+    <a className="round" href="/app/messages" aria-label={live?.messages ? "Messages, unread" : "Messages"}>
       <Icon name="messages" />
       {live?.messages && <span className="dot" />}
     </a>

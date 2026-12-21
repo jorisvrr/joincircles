@@ -162,7 +162,7 @@ export const password = z
   .regex(/[0-9]/, "Include a number.");
 
 /** Only paths inside the platform may be used as a redirect target. */
-export function safeNext(value: unknown, fallback = "/today") {
+export function safeNext(value: unknown, fallback = "/app/today") {
   return typeof value === "string" && /^\/[a-z0-9/_@.-]*$/i.test(value) && !value.startsWith("//")
     ? value
     : fallback;
