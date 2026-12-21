@@ -10,8 +10,10 @@ Apply [migrations](../supabase/migrations) in filename order on a fresh PostgreS
 | applications | Stable random UUID, request UUID, digest, timestamps, role, industry array, projects, links, location, referral, travel, answers, contact details, benefit array, review status, form and notice versions, acknowledgement time and separate marketing preference. |
 | history | Append-only through the review function. Application FK cascades on erasure. Reviewer Auth UUID, timestamp, old and new states, optional note. Notes can be recorded without changing status. |
 | admins | Operator-managed Supabase Auth UUID allowlist. Decoupled from auth.users so removal and testing work without copying identities. Revoke this row when disabling an administrator. |
-| emails | One row per application and kind (confirmation, notification): sending, sent or failed. Claimed atomically before sending. Cascades on erasure. |
+| emails | One row per application and kind (confirmation, notification, acceptance): sending, sent, failed, and what the provider reports: delayed, delivered, bounced, complained. `round` counts deliberate repeats. Claimed atomically before sending. Cascades on erasure. |
 | audit | Append-only for the website: time, reviewer UUID, action, application UUID, short detail. No names or answers. Entries older than 12 months are removed as new ones are written. |
+| problems | Submissions turned away, as a total per day and kind. 90 days. |
+| tasks | When each scheduled task last succeeded and was last tried, and attempts since. |
 | buckets | HMAC of request type and provider IP, account or user, attempt count and expiry. Expired entries are cleared on subsequent attempts. |
 
 Email is trimmed, lowercased and unique per retained application. Arrays keep bounded multi-selects compact. The industry GIN index supports filtering. Status and creation indexes support the queue. Name and location search scan filtered rows at this scale. Consider trigram indexes and keyset pagination when measured query times warrant them.
@@ -24,7 +26,11 @@ Only an acknowledged current version can reach intake.receive. The application s
 
 ## Email
 
-After a successful insert the server sends two emails through [Resend](https://resend.com/docs/api-reference/emails/send-email) over HTTPS: a confirmation to the applicant and an alert to `NOTIFY_EMAIL`. It happens after the response, so a mail failure never costs an application, and there is no automatic retry: the review room shows the outcome and can send the confirmation again. A database claim plus the provider’s idempotency key prevent duplicates. The applicant’s address is unverified, so that email contains nothing they typed except a first name made only of letters; anything else becomes “Thank you.” The alert has name, role and place, not the answers, the contact details or the room’s address. Without `RESEND_API_KEY`, `MAIL_FROM` and `NOTIFY_EMAIL` nothing is sent.
+After a successful insert the server sends two emails through [Resend](https://resend.com/docs/api-reference/emails/send-email) over HTTPS: a confirmation to the applicant and an alert to `NOTIFY_EMAIL`. It happens after the response, so a mail failure never costs an application. A database claim plus the provider’s idempotency key prevent duplicates. Failed or interrupted emails are retried by the schedule, up to six attempts within a week. The applicant’s address is unverified, so that email contains nothing they typed except a first name made only of letters; anything else becomes “Thank you.” The alert has name, role and place, not the answers, the contact details or the room’s address. Without `RESEND_API_KEY`, `MAIL_FROM` and `NOTIFY_EMAIL` nothing is sent.
+
+An approval claims its acceptance email in the transaction that saves the decision, and sends it after the commit. So a decision that isn’t saved sends nothing, and a crash in between leaves a claim that the schedule finishes. The claim requires the status to be Approved at that moment, and one row per application and kind means a second approval sends nothing. A reviewer’s **Send again** goes through `intake.repeat_email`, which needs a bound reviewer, allows one a minute and is logged. After a failure the repeat keeps the same idempotency key, in case the first one did go out.
+
+Resend reports delivery to `/api/email-events`. The request must carry a valid HMAC signature no older than five minutes. Only our own tags (application UUID, kind, round) are read. A final report is never undone by a late one, and a report about an earlier round is ignored.
 
 ## Review
 
@@ -42,15 +48,21 @@ A review locks the version read, adds history and updates status atomically. Sta
 
 The queue query computes per-status counts over the same filters (everything except the status itself) in one grouped, parameterised statement, so the tabs and the total always agree with the list. A password that is valid in Supabase but not on the allowlist is signed out at Supabase immediately after the refusal, so no usable session is left behind.
 
+## Schedule and monitoring
+
+[vercel.json](../vercel.json) calls `/api/upkeep` every 15 minutes with `CRON_SECRET`; without it the address is a 404, also on previews. A run checks the database, deletes expired applications and makes the backup when due, retries emails, judges the totals in `intake.vitals()`, checks Supabase Auth and sends the weekly summary. Tasks are claimed in the database, so overlapping, repeated or missed runs do no harm. The totals contain nothing about a person. Alerts have fixed texts, and Resend’s idempotency key limits how often each goes out. Logs name the task that failed, never the error, which could quote data. [lib/problems.ts](../lib/problems.ts) holds the thresholds and texts.
+
 ## HTTP headers and indexing
 
 Every response carries a strict Content-Security-Policy (`default-src 'self'`, no framing, no plugins), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy`, `Strict-Transport-Security` (two years, subdomains), `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`. The review room and /api always send `X-Robots-Tag: noindex, nofollow`; previews and local builds send it on every page, render `noindex` meta tags and serve a robots.txt that disallows everything. Only the production deployment is indexable, and its sitemap lists `/`, `/apply` and `/privacy` only. Residual risk: Next.js needs `'unsafe-inline'` for scripts unless every page is rendered per request with a nonce; with no third-party scripts and React's escaping this is accepted for now.
 
 ## Backups and recovery
 
-Use a restricted operator machine, owner session connection with TLS verification and a password manager or protected pgpass. Outside the checkout, run pg_dump --format=custom --schema=intake --no-owner against the session connection. Encrypt immediately with an approved backup tool, restrict access and store off-site. On Free, schedule this independently, ideally daily while intake is open. Proposed expiry is 30 days. A dump includes private records and notes. CSV cannot restore the database.
+[lib/server/backup.ts](../lib/server/backup.ts) reads all tables in one repeatable-read transaction through `circles_backup`, a login that can only select. The rows become gzipped JSON lines, encrypted in memory with [age](https://age-encryption.org) to the public key in `BACKUP_KEY`. The private key never touches the server, the storage or this repository, so access to Vercel alone doesn’t open a backup. (Someone who controls the running server can read the live database anyway; encryption protects the copies.) The file goes to a private Vercel Blob store with a 29-day lifetime enforced by the storage, and is read back and compared before the task counts as done. Any age tool can open the file, not only [scripts/backup.mjs](../scripts/backup.mjs).
 
-Restore with pg_restore --no-owner --exit-on-error into an isolated empty database with the circles_web role precreated. Keep traffic off, verify privileges, clear stale buckets, reconcile the deployment label, reapply erasures since the snapshot and rebuild the allowlist against the correct Auth users. Test restoration before launch and periodically thereafter. PostgreSQL schema dumps do not restore hosted Auth. See [Supabase backups](https://supabase.com/docs/guides/platform/backups).
+**When a migration adds a table with records, add it to `tables` in backup.ts, to `order` in scripts/backup.mjs (parents first) and grant `circles_backup` select with a policy.** Reviewers are in the backup for reference and aren’t restored, because their UUIDs belong to one Supabase project. Hosted Auth isn’t included. The steps for restoring are in [Operations](OPERATIONS.md#backups).
+
+The tests make a backup, open it, refuse a wrong key, refuse a non-empty database, restore, and compare every row.
 
 ## From application to member account
 

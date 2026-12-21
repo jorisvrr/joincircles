@@ -69,10 +69,9 @@ Opening is [part 6](OPENING_APPLICATIONS.md#part-6--open-and-test) of the same g
 
 ## 7. Limits of the free tiers
 
-- **Supabase Free** pauses a project after about a week of low activity, and a paused project rejects applications until you restore it in the dashboard. Signing in to the review room a few times a week keeps it active; check the dashboard before campaigns. Free projects have no downloadable backups: make your own (see [Backend](BACKEND.md#backups-and-recovery)). 500 MB database, plenty for applications.
-- **Vercel Hobby** is non-commercial only (section 1).
-
-- **Resend Free** sends 100 emails a day and 3,000 a month from one domain: about 50 applications a day at two emails each. Beyond that, applications are still stored; the review room shows which confirmations didn’t go.
+- **Supabase Free** pauses a project after about a week of low activity, and a paused project rejects applications until you restore it in the dashboard. The check every 15 minutes should keep it active, and you get an alert if it pauses anyway. Free projects have no downloadable backups; the website makes its own (see [Operations](OPERATIONS.md#backups)). 500 MB database, plenty for applications.
+- **Vercel Hobby** is non-commercial only (section 1). The schedule uses about 3,000 of 5,000 runs a month. Blob storage includes 1 GB and 2,000 writes a month; the backups use about 30 writes. Beyond a limit it stops, it doesn’t charge.
+- **Resend Free** sends 100 emails a day and 3,000 a month from one domain: about 50 applications a day at two emails each, less on days you approve many. Beyond that, applications are still stored and the emails are retried.
 
 ## 8. Updating the website after launch
 
@@ -104,5 +103,6 @@ npx vercel env ls
 - [ ] Supabase project created in London (as named in the privacy notice), signups off, migrations run, label `production`
 - [ ] Reviewer accounts created and allow-listed; an unlisted account is refused
 - [ ] Production variables set (Production scope only), redeployed, review room sign-in works with a one-time code; /admin is “not found”
-- [ ] Backup routine and the Supabase pause risk understood
+- [ ] First backup downloaded and opened with `npm run backup check`; private key in the password manager
+- [ ] “Circles this week” received; a test approval shows **Delivered**
 - [ ] `PRIVACY_APPROVED=yes`, `INTAKE=live`, redeployed, fictional test application submitted, exported and deleted

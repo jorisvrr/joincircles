@@ -1,31 +1,32 @@
 # Opening applications
 
-A step-by-step guide for the founder. It takes about an hour and adds no monthly cost by itself.
+A step-by-step guide for the founder. It takes about an hour and a half and adds no monthly cost by itself. **If applications are already open, only [part 8](#part-8--backups-checks-and-the-acceptance-email) is new.**
 
-**The form, the storage, the spam protection, the confirmation screen, both emails and the review room are already built and tested.** The public form says “not open yet” only because production has no database, no privacy details and no permission to collect. This guide supplies those three things. No code changes are needed.
+**The form, the storage, the spam protection, the confirmation screen, the emails, the backups and the review room are already built and tested.** The public form says “not open yet” only because production has no database, no privacy details and no permission to collect. This guide supplies those three things. No code changes are needed.
 
 | Already done in the code | You do this, once |
 | --- | --- |
 | Application form, review step and confirmation screen | Create the Supabase project (part 1) |
-| Database tables, limits and access rules, as three SQL files | Paste and run them (part 2) |
+| Database tables, limits and access rules, as four SQL files | Paste and run them (part 2) |
 | Review room at a private address: password plus one-time code, search, status, notes, CSV, delete, activity log | Create your reviewer login (part 3), choose the address (part 5) |
 | Encrypted, least-privilege database connection | Copy the connection details (part 4) |
 | A safety switch that keeps the form closed until all is set | Fill in 12 settings in Vercel (part 5) |
 | The privacy notice text | Approve it and supply who is responsible (part 5) |
 | Automated tests on desktop and phone sizes, including attempts to get in without permission | Send one fictional application and open (part 6) |
 | The confirmation email and your alert | Connect an email service: 3 settings and a few DNS records (part 7) |
+| Daily encrypted backups, automatic deletion after 12 months, checks with alerts, and the acceptance email | Create a storage, a key and a webhook: 5 settings (part 8) |
 
 ## Accounts you need
 
 | Service | Used for | Cost |
 | --- | --- | --- |
 | **Vercel**, project `joincircles` (you have it) | Hosts the website | Hobby is for non-commercial use only. A membership business probably needs Pro, $20 a month. Your decision. |
-| **Supabase** (new) | The database, and the login for reviewers | Free plan is enough. It pauses after about a week without activity and has no downloadable backups. Pro is $25 a month. |
-| **Resend** (new, part 7) | Sends the confirmation to applicants and an alert to you | Free up to 100 emails a day and 3,000 a month, one domain |
+| **Supabase** (new) | The database, and the login for reviewers | Free plan is enough. It has no downloadable backups of its own; part 8 adds them. Pro is $25 a month. |
+| **Resend** (new, part 7) | Sends the confirmation and the acceptance to applicants, and alerts to you | Free up to 100 emails a day and 3,000 a month, one domain |
 | **An authenticator app** | The one-time code for the review room | Free: Apple Passwords, 1Password, Google Authenticator |
 | **An email inbox** you read, for example `privacy@joincircles.vip` | Privacy questions; printed in the notice | Whatever your mail costs now |
 
-Nothing else: no form service and no CAPTCHA. Applicants get one confirmation email; a decision always comes from you personally.
+Nothing else: no form service and no CAPTCHA. Applicants get a confirmation, and an acceptance once you approve them. The decision itself is always yours.
 
 Have a password manager open. You will create several secrets. Never send them to anyone or paste them in a chat, and turn on two-factor authentication for Supabase, Vercel, GitHub, Resend and Namecheap.
 
@@ -41,7 +42,7 @@ Have a password manager open. You will create several secrets. Never send them t
 
 1. Open **SQL Editor → New query**.
 2. Paste the whole of [202612170001_intake.sql](../supabase/migrations/202612170001_intake.sql) and press **Run**. It should say “Success. No rows returned”. If Supabase warns that the query changes or deletes things, confirm: the project is empty.
-3. Do the same with [202612170002_environment.sql](../supabase/migrations/202612170002_environment.sql). Then the same with [202612170003_review.sql](../supabase/migrations/202612170003_review.sql). Run only these three files, in this order, once each.
+3. Do the same with [202612170002_environment.sql](../supabase/migrations/202612170002_environment.sql). Then the same with [202612170003_review.sql](../supabase/migrations/202612170003_review.sql). And with [202612170004_operations.sql](../supabase/migrations/202612170004_operations.sql). Run these four files in this order, once each. If Supabase offers to “enable RLS”, choose to run without changes: the files already do that.
 4. Make a password for the website's own database user. In a terminal:
 
    ```sh
@@ -57,7 +58,7 @@ Have a password manager open. You will create several secrets. Never send them t
    ```
 
    Then clear the query and don't save it, because it contains a password.
-6. **Project Settings → Data API → Exposed schemas:** check that `intake` is **not** listed.
+6. **Integrations → Data API:** turn it **off**. The website doesn’t use it. (If you ever need it on, `intake` must not be under “Exposed schemas”.)
 
 ### What you just created
 
@@ -68,7 +69,9 @@ Everything lives in a private area of the database called `intake`, which Supaba
 | `applications` | One row per application (fields below) |
 | `history` | Every status change and private note: who, when, from, to, note |
 | `admins` | Which logins may enter the review room |
-| `emails` | Whether the confirmation and your alert were sent, per application |
+| `emails` | Whether the confirmation, your alert and the acceptance were sent and delivered, per application |
+| `problems` | How many submissions were turned away per day, and why. Totals only, kept 90 days |
+| `tasks` | When the backup, the automatic deletion and the checks last worked |
 | `audit` | The activity log: who opened, reviewed, exported or deleted what, and refused sign-ins. No names. Kept 12 months |
 | `buckets` | Counters for the spam and sign-in limits. Scrambled addresses, valid for 15 minutes |
 | `deployment` | The single `production` mark |
@@ -79,6 +82,7 @@ Everything lives in a private area of the database called `intake`, which Supaba
 | --- | --- |
 | Anyone on the internet | Nothing directly. They can only use the form, and the website checks every answer before storing it. The database then checks lengths, choices and formats again. |
 | The website's user, `circles_web` | Add an application through one fixed function. It can't list, change or delete applications unless a verified reviewer is signed in, and it can't read who the reviewers are. |
+| The backup’s user, `circles_backup` | Read everything, for the daily backup and for sending emails that failed. It can’t change anything. |
 | A reviewer listed in `admins` | Read, set a status, add notes, export and delete, in the review room only, with a one-time code. Every one of those actions is logged. |
 | You, as project owner | Everything, in the Supabase dashboard. Protect that login with two-factor authentication. |
 
@@ -98,7 +102,7 @@ Repeat for each person who may review. A login that isn't in this list is refuse
 
 ## Part 4 · Copy the connection details
 
-1. Press **Connect** at the top of the project and open **Transaction pooler**. Copy the URI. It looks like this:
+1. Press **Connect** at the top of the project, choose **Direct**, then **Transaction pooler**. Copy the URI. It looks like this:
 
    ```text
    postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-1-eu-west-2.pooler.supabase.com:6543/postgres
@@ -114,7 +118,7 @@ Repeat for each person who may review. A login that isn't in this list is refuse
 
 First read the privacy notice in [app/privacy/page.tsx](../app/privacy/page.tsx), or at `/privacy` in the local trial below. It promises deletion within 12 months, for example, and names Supabase, Vercel and Resend. **You are responsible for what it says**, so have it checked if you are unsure, and only then set `PRIVACY_APPROVED` to `yes`.
 
-In Vercel open **joincircles → Settings → Environment Variables**. Add each one below, ticking **Production only**, not Preview or Development.
+In Vercel open **joincircles → Settings → Environment Variables**. Add each one below, ticking **Production only**, not Preview or Development. Where Vercel asks for a type, choose **Secret** for passwords and keys.
 
 | Name | Value |
 | --- | --- |
@@ -122,7 +126,7 @@ In Vercel open **joincircles → Settings → Environment Variables**. Add each 
 | `DATABASE_URL` | The address from part 4 |
 | `DATABASE_CA` | Open the certificate from part 1 in a text editor and paste all of it, including the BEGIN and END lines |
 | `RATE_SECRET` | A new `openssl rand -hex 32` |
-| `SUPABASE_URL` | `https://abcdefgh.supabase.co`, from Project Settings → Data API. No slash at the end |
+| `SUPABASE_URL` | `https://abcdefgh.supabase.co`, with your own project’s code, which is also in the address of the dashboard. No slash at the end |
 | `SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys → the **publishable** key. Never the secret key |
 | `REVIEW_PATH` | The private address of your review room: 12 to 64 characters, only a-z, 0-9 and dashes. Use `openssl rand -hex 12`. Not a word anyone could guess, and never written in the public GitHub repository |
 | `PRIVACY_CONTROLLER` | Your legal name or company name, as shown in the notice |
@@ -156,15 +160,12 @@ Do this in two steps, so the database is proven before the public can use the fo
 The form works without this part. Until it is done, no email is sent and the review room says so.
 
 1. Create an account at [resend.com](https://resend.com) and turn on two-factor authentication.
-2. **Domains → Add domain:** `joincircles.vip`, region **Ireland (eu-west-1)**. Resend shows a few DNS records: a TXT record named `resend._domainkey`, and an MX and a TXT record named `send`. Keep the page open. Leave click and open tracking off.
-3. **Namecheap → Domain List → joincircles.vip → Manage → Advanced DNS.** Add both TXT records under **Host Records**. Don't touch the A and CNAME records; they point to the website.
-4. The MX record needs care. Your domain currently uses Namecheap's **Email Forwarding**, and Namecheap only accepts your own MX record after switching **Mail Settings** to **Custom MX**, which removes the forwarding records.
-   - First look at **Domain → Redirect Email**. If no address is forwarded there, nothing is lost by switching.
-   - If you do use forwarding, write down what is there. After switching, add these five along with Resend's record, all with host `@`: `eforward1`, `eforward2` and `eforward3.registrar-servers.com` with priority 10, `eforward4.registrar-servers.com` with 15, `eforward5.registrar-servers.com` with 20. Also keep a TXT record on `@` with `v=spf1 include:spf.efwd.registrar-servers.com ~all`. Then send yourself a test from another account. Namecheap doesn't document this combination, so if the test doesn't arrive, switch **Mail Settings** back to **Email Forwarding** and ask Namecheap's support.
-5. Recommended, a TXT record with host `_dmarc` and value `v=DMARC1; p=none;`. It helps your mail be trusted.
-6. In Resend press **Verify**. It can take from minutes to a few hours.
-7. **API Keys → Create API key**, permission **Sending access**, only for this domain. It is shown once.
-8. In Vercel, add these for **Production only**, then redeploy:
+2. **Domains → Add domain:** `joincircles.vip`, region **Ireland (eu-west-1)**. Leave click and open tracking off. Resend shows a few DNS records; keep the page open.
+3. **Namecheap → Domain List → joincircles.vip → Manage → Advanced DNS → Host Records.** Add each record exactly as Resend shows it: a TXT record for `resend._domainkey` and CNAME records for `send` and `rsend`. In Namecheap the host is only the part before `.joincircles.vip`. Leave the existing records and **Mail Settings** as they are; they serve the website and your mail forwarding. If Resend shows you an MX record instead, stop and ask first: Namecheap only accepts one after switching off its forwarding.
+4. Recommended, a TXT record with host `_dmarc` and value `v=DMARC1; p=none;`. It helps your mail be trusted.
+5. In Resend press **Verify**. It can take from minutes to a few hours.
+6. **API Keys → Create API key**, permission **Sending access**, only for this domain. It is shown once.
+7. In Vercel, add these for **Production only**, then redeploy:
 
 | Name | Value |
 | --- | --- |
@@ -172,9 +173,54 @@ The form works without this part. Until it is done, no email is sent and the rev
 | `MAIL_FROM` | `Circles <hello@joincircles.vip>` |
 | `NOTIFY_EMAIL` | Your own inbox, for the alerts |
 
-9. Send one more fictional application. You should get a confirmation at the address you applied with, and an alert in your own inbox. Look in the spam folder too. Replies to the confirmation go to `PRIVACY_EMAIL`. Delete the application afterwards.
+8. Send one more fictional application. You should get a confirmation at the address you applied with, and an alert in your own inbox. Look in the spam folder too. Replies to the confirmation go to `PRIVACY_EMAIL`. Delete the application afterwards.
 
 The alert contains the name, role and place, never the answers or the address of the review room.
+
+## Part 8 · Backups, checks and the acceptance email
+
+Every 15 minutes the website checks itself. Once a night it also makes an encrypted backup and deletes applications that are almost 12 months old. This part switches that on. It takes about 20 minutes and nothing in it costs money. You need a Mac with the project folder, and the certificate file from part 1.
+
+**Order matters if applications are already open:** do steps 1 to 6 first and merge last. The website that is live now keeps working in between.
+
+1. **Database.** If you haven’t yet, run [202612170004_operations.sql](../supabase/migrations/202612170004_operations.sql) in the SQL Editor, as in part 2. It adds to what is there and changes no application.
+2. **The key.** In a terminal, in the project folder:
+
+   ```sh
+   npm ci
+   npm run backup key
+   ```
+
+   The **private key** is now on your clipboard. Paste it into your password manager as *Circles backup key* right away. It is the only thing that can open a backup, and it can’t be recovered. Then add the public key from the screen to Vercel as `BACKUP_KEY`.
+3. **The backup’s login.** This makes a password, waits while you run one line in Supabase, tests the connection and copies the result:
+
+   ```sh
+   npm run backup login ~/Downloads/prod-ca-2021.crt
+   ```
+
+   Add what is on your clipboard to Vercel as `BACKUP_DATABASE_URL`.
+4. **The storage.** Vercel → project `joincircles` → **Storage → Create → Blob**. Choose access **Private** and region **Frankfurt (fra1)**; neither can be changed later, and the privacy notice names Frankfurt. Connect it to the project for **Production only**. Vercel adds `BLOB_STORE_ID` by itself.
+5. **Delivery reports.** Resend → **Webhooks → Add**. Address `https://joincircles.vip/api/email-events`. Select `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.suppressed`, `email.complained` and `email.failed`. Copy the signing secret.
+6. In Vercel you now have, all for **Production only**:
+
+   | Name | Value |
+   | --- | --- |
+   | `BACKUP_KEY` | The public key, starting with `age1` |
+   | `BACKUP_DATABASE_URL` | From step 3 |
+   | `BLOB_STORE_ID` | Added by Vercel in step 4 |
+   | `RESEND_WEBHOOK_SECRET` | From step 5, starting with `whsec_` |
+   | `CRON_SECRET` | A new `openssl rand -hex 32` |
+   | `LAUNCH_TIMEFRAME` | Optional. When access opens, as it should read in the acceptance email: `in early 2027`, `on 1 March 2027`. Without it the email says “in early 2027” |
+
+7. Merge the reviewed change (or redeploy). Within about half an hour you receive a first “Circles this week” email, and the review room shows **Last backup** with a time.
+8. **Prove that you can open it.** Vercel → **Storage → your store → `backups`**: download the newest file, then run this with its name. Paste the private key when asked.
+
+   ```sh
+   npm run backup check ~/Downloads/NAME.age
+   ```
+
+   It should say “Complete and readable” with the number of applications you expect. Delete the downloaded file. A backup you never opened is only a hope, so repeat this every few months.
+9. **Try the acceptance email.** Apply with an address of your own, approve that application in the review room, and check that the email arrives and the review room says **Delivered**. Delete the application afterwards.
 
 ### If something doesn't work
 
@@ -187,16 +233,19 @@ The alert contains the name, role and place, never the answers or the address of
 | “That code isn't right.” | Use the newest code, and check that your phone sets its time automatically |
 | You lost your authenticator app | [Operations](OPERATIONS.md#authorise-a-reviewer) explains how to reset it |
 | “Too many attempts.” | Wait 15 minutes. If it wasn't you, look at **Activity** and change your password |
-| “Confirmation email: Not sent” on an application | Vercel → **Logs**, search `mail.`. A 403 means the domain isn't verified yet or the key is wrong. Then press **Send now** |
+| “Not sent” or “Couldn’t be sent” under **Emails to the applicant** | Vercel → **Logs**, search `mail.`. A 403 means the domain isn't verified yet or the key is wrong. Then press **Send now** |
+| “Email not delivered” in the list | The address refused the email, often because of a typing mistake. Look at the application for another way to reach them |
+| “Backups and checks are off” | It names the settings that are missing (part 8). Redeploy after adding them |
+| An alert that the backup isn’t working | Vercel → **Logs**, search `backup.failed`. Check `BACKUP_DATABASE_URL` and that the storage is still connected to the project. It is tried again by itself |
 | “We couldn't confirm receipt” on the form | The database refused or is paused. Check the `production` mark and the website password (part 2). The applicant's answers stay in their browser |
 
 ## Reviewing applications
 
-Open your bookmark and sign in with a one-time code. You are signed out after 30 minutes without activity. Filter by status, name, email, place, role or industry. Open an application to read it in full, set **Under review**, **Waitlisted**, **Approved** or **Declined**, and add private notes. Your decision isn't sent to the applicant and no account is created yet; an approved application can later become a member account without retyping. Sign in every few days even without alerts, which also keeps a free Supabase project from pausing. More in [Operations](OPERATIONS.md).
+Open your bookmark and sign in with a one-time code. You are signed out after 30 minutes without activity. Filter by status, name, email, place, role or industry. Open an application to read it in full, set **Under review**, **Waitlisted**, **Approved** or **Declined**, and add private notes. **Approving sends the acceptance email**, once; no other status sends anything. No account is created yet; an approved application can later become a member account without retyping. More in [Operations](OPERATIONS.md).
 
 ## Try it on your own computer first
 
-With Docker running, from the project folder on the `claude/applications` branch:
+With Docker running, from the project folder:
 
 ```sh
 npm ci
