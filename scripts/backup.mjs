@@ -41,6 +41,9 @@ async function login(certificate) {
   const uri = await ask("2. In Supabase choose Connect, Direct, Transaction pooler. Copy the address, paste it here\n   (it stays hidden) and press Enter. ");
   const [, project, host] = uri.match(/^postgres(?:ql)?:\/\/[a-z_]+(\.[a-z0-9]+)?:.*@([a-z0-9.-]+:\d+)\/postgres/) ?? [];
   if (!host) stop("That isn't the address. It starts with postgresql:// and ends with /postgres.");
+  /* The direct address works from a Mac but not from Vercel: Supabase serves it over IPv6 only. */
+  if (/^db\./.test(host) || !project)
+    stop("That's the direct address, which Vercel can't reach. Choose Transaction pooler: that address contains pooler.supabase.com and ends with :6543/postgres. Then start again.");
   const url = `postgresql://circles_backup${project ?? ""}:${password}@${host}/postgres`;
   const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 10, ssl: { ca, rejectUnauthorized: true } });
   try {
