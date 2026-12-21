@@ -396,7 +396,12 @@ export function InvitePicker({
   const [chosen, setChosen] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [busy, start] = useTransition();
-  if (!candidates.length) return <p className="footnote">Everyone you're connected with has been invited.</p>;
+  if (!candidates.length)
+    return (
+      <p role="status" className="footnote">
+        {message ? message + " " : ""}Everyone you're connected with has been invited.
+      </p>
+    );
   return (
     <div className="stack">
       <ul className="list" style={{ "--inset": "72px" } as React.CSSProperties}>

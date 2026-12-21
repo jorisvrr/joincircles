@@ -520,7 +520,9 @@ create index on public.notifications (created_at) where pushed_at is null;
 create table public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null default auth.uid() references public.members on delete cascade,
-  endpoint text not null unique check (endpoint ~ '^https://' and length(endpoint) <= 1000),
+  -- Browsers' push services only, so the server never posts to an address a member made up.
+  endpoint text not null unique check (endpoint ~ '^https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|web[.]push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/'
+    and length(endpoint) <= 1000),
   p256dh text not null check (length(p256dh) <= 200),
   auth text not null check (length(auth) <= 100),
   created_at timestamptz not null default now()

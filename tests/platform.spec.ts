@@ -63,6 +63,7 @@ async function join(page: Page, who: Person, link: string) {
   await page.getByRole("button", { name: "Activate membership" }).click();
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.locator("[name=full_name]")).toHaveValue(who.name);
+  if (who.handle.startsWith("ada")) await capture(page, "welcome");
   await page.locator("[name=handle]").fill(who.handle.toUpperCase());
   await expect(page.locator("#handle-hint")).toHaveText("Available");
   await page.getByRole("button", { name: "Enter Circles" }).click();
@@ -171,6 +172,7 @@ test("the membership journey and the member platform, across accounts", async ({
       await expect(b.getByRole("button", { name: "Accept" })).toHaveCount(0);
       await b.goto("/people/" + ada.handle);
       await expect(b.getByRole("link", { name: "Message", exact: true })).toBeVisible();
+      await capture(b, "profile");
       await axe(b);
     });
 
@@ -211,11 +213,13 @@ test("the membership journey and the member platform, across accounts", async ({
       gathering = a.url().split("/").pop()!.split("?")[0];
       await a.locator("label.row", { hasText: ben.name }).click();
       await a.getByRole("button", { name: "Invite 1" }).click();
-      await expect(a.getByText("Invited 1.")).toBeVisible();
+      await expect(a.getByText("Invited 1.", { exact: false })).toBeVisible();
+      await expect(a.getByText("Invited and yet to answer: " + ben.name)).toBeVisible();
       await b.goto("/gatherings/" + gathering);
       await expect(b.getByText("Fabricated Street 1")).toHaveCount(0);
       await b.getByRole("button", { name: "Accept invitation" }).click();
       await expect(b.getByText("Fabricated Street 1, ring twice")).toBeVisible();
+      await capture(b, "gathering");
       const calendar = await b.request.get("/gatherings/" + gathering + "/calendar");
       expect(await calendar.text()).toContain("Fabricated Street 1");
       await b.goto("/plans");
@@ -227,6 +231,7 @@ test("the membership journey and the member platform, across accounts", async ({
       await a.getByPlaceholder("Share something with members…").fill("Fabricated note for @" + ben.handle + " " + run);
       await a.getByRole("button", { name: "Share", exact: true }).click();
       await expect(a.locator(".post").getByText("Fabricated note for @" + ben.handle)).toBeVisible();
+      await capture(a, "network");
       await b.goto("/notifications");
       await expect(b.getByText(/mentioned you/)).toBeVisible();
       await axe(b);
@@ -267,6 +272,7 @@ test("the membership journey and the member platform, across accounts", async ({
       await expect(a.getByText("Confirmed").first()).toBeVisible();
       await a.goto("/plans");
       await expect(a.getByText("Fabricated dinner, 20:00")).toBeVisible();
+      await capture(a, "plans");
     });
 
     await test.step("10. Private conversations stay private, even from staff", async () => {
@@ -295,6 +301,7 @@ test("the membership journey and the member platform, across accounts", async ({
       await section(admin, "Overview");
       await expect(admin.getByText("Staff actions")).toBeVisible();
       await expect(admin.getByText("member.invited").first()).toBeVisible();
+      await capture(admin, "overview");
       await axe(admin);
     });
 

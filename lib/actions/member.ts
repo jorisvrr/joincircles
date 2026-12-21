@@ -625,8 +625,10 @@ export async function deleteNotification(id: string): Promise<Result> {
   refresh();
 }
 
+/** Only the browsers' own push services: the server must never be asked to POST anywhere else. */
+const pushServices = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
 const subscription = z.object({
-  endpoint: z.url().startsWith("https://").max(1000),
+  endpoint: z.url().regex(pushServices).max(1000),
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
 });
 export async function savePush(input: unknown): Promise<Result> {

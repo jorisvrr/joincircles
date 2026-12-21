@@ -47,7 +47,7 @@ async function send(memberIds: string[], build: (member: string, preview: string
           await sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
             JSON.stringify(payload),
-            { vapidDetails: keys, TTL: 3600, urgency: "normal" },
+            { vapidDetails: keys, TTL: 3600, urgency: "normal", timeout: 5000 },
           );
         } catch (error) {
           // Gone or expired: forget the subscription.

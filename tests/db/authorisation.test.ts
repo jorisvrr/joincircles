@@ -791,3 +791,17 @@ test("functions that write are volatile, so PostgREST doesn't run them read-only
       and p.prosrc ~* '\\m(insert|update|delete)\\M|throttle\\(|notify\\('`;
   assert.deepEqual(writers.map((w) => w.name), []);
 });
+
+test("push subscriptions only point at the browsers' push services", () =>
+  scenario(async (tx) => {
+    await rejects(
+      as(tx, "alice", () => tx`insert into public.push_subscriptions (endpoint, p256dh, auth)
+        values ('https://attacker.example/collect', 'k', 'a')`),
+      /check constraint/,
+    );
+    await as(tx, "alice", () => tx`insert into public.push_subscriptions (endpoint, p256dh, auth)
+      values ('https://fcm.googleapis.com/fcm/send/fabricated', 'k', 'a')`);
+    const mine = await as(tx, "alice", () => tx`select endpoint from public.push_subscriptions`);
+    assert.equal(mine.length, 1);
+    assert.equal((await as(tx, "bob", () => tx`select endpoint from public.push_subscriptions`)).length, 0);
+  }));
