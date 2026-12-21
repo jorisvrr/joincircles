@@ -47,7 +47,7 @@ Then check:
 
 1. https://joincircles.vip shows the landing page; https://www.joincircles.vip redirects to it.
 2. /apply says applications aren't open yet and the button opens Instagram.
-3. /privacy shows the holding text; /admin shows the sign-in card with “Review service unavailable”.
+3. /privacy shows the holding text; /admin is a “not found” page. The review room doesn’t exist until `REVIEW_PATH` is set.
 4. https://joincircles.vip/robots.txt allows crawling and lists the sitemap; https://joincircles.vip/sitemap.xml lists `/`, `/apply` and `/privacy` only.
 5. Share https://joincircles.vip in a private chat to see the preview image.
 
@@ -61,7 +61,7 @@ Follow [Opening applications](OPENING_APPLICATIONS.md), parts 1 to 4: the projec
 
 The list, with where each value comes from, is in [Opening applications, part 5](OPENING_APPLICATIONS.md#part-5--connect-the-website-vercel). Brand values (name, tagline, domain, Instagram) are not environment variables. They live in [lib/site.ts](../lib/site.ts).
 
-Applications open only when **all** of these hold: `VERCEL_ENV` is production, `DATA_ENV=production`, the database's own label is `production`, the TLS certificate is present, `RATE_SECRET` is long enough, the Supabase URL and key are set, the privacy details are filled in, `PRIVACY_APPROVED=yes` and `INTAKE=live`. Previews and local runs can never reach the live state, and the database itself rejects a deployment whose label does not match. The review room names any setting that is still missing.
+Applications open only when **all** of these hold: `VERCEL_ENV` is production, `DATA_ENV=production`, the database's own label is `production`, the TLS certificate is present, `RATE_SECRET` is long enough, the Supabase URL and key are set, the privacy details are filled in, `REVIEW_PATH` is valid, `PRIVACY_APPROVED=yes` and `INTAKE=live`. Previews and local runs can never reach the live state, and the database itself rejects a deployment whose label does not match. The review room names any setting that is still missing.
 
 ## 6. Open, pause and stop applications
 
@@ -69,8 +69,10 @@ Opening is [part 6](OPENING_APPLICATIONS.md#part-6--open-and-test) of the same g
 
 ## 7. Limits of the free tiers
 
-- **Supabase Free** pauses a project after about a week of low activity, and a paused project rejects applications until you restore it in the dashboard. Signing in to /admin a few times a week keeps it active; check the dashboard before campaigns. Free projects have no downloadable backups: make your own (see [Backend](BACKEND.md#backups-and-recovery)). 500 MB database, plenty for applications.
+- **Supabase Free** pauses a project after about a week of low activity, and a paused project rejects applications until you restore it in the dashboard. Signing in to the review room a few times a week keeps it active; check the dashboard before campaigns. Free projects have no downloadable backups: make your own (see [Backend](BACKEND.md#backups-and-recovery)). 500 MB database, plenty for applications.
 - **Vercel Hobby** is non-commercial only (section 1).
+
+- **Resend Free** sends 100 emails a day and 3,000 a month from one domain: about 50 applications a day at two emails each. Beyond that, applications are still stored; the review room shows which confirmations didn’t go.
 
 ## 8. Updating the website after launch
 
@@ -97,10 +99,10 @@ npx vercel env ls
 - [ ] joincircles.vip is Production; www redirects with 308
 - [ ] Deployment Protection on for previews
 - [ ] Vercel plan decision made (Hobby is non-commercial)
-- [ ] Landing, /apply (closed), /privacy (holding), /admin checked on iPhone Safari and inside Instagram
+- [ ] Landing, /apply (closed), /privacy (holding) checked on iPhone Safari and inside Instagram
 - [ ] Privacy notice details confirmed and the notice reviewed
 - [ ] Supabase project created in Frankfurt, signups off, migrations run, label `production`
 - [ ] Reviewer accounts created and allow-listed; an unlisted account is refused
-- [ ] Production variables set (Production scope only), redeployed, /admin sign-in works
+- [ ] Production variables set (Production scope only), redeployed, review room sign-in works with a one-time code; /admin is “not found”
 - [ ] Backup routine and the Supabase pause risk understood
 - [ ] `PRIVACY_APPROVED=yes`, `INTAKE=live`, redeployed, fictional test application submitted, exported and deleted

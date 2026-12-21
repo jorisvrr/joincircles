@@ -5,7 +5,7 @@
 - `/` is the brand page: the Orbit, “Life, well connected.” and one invitation to apply.
 - `/apply` holds the introduction, 14 questions with two personal interludes, an editable review and the receipt. While applications are closed in production it says so and links to Instagram.
 - `/privacy` explains collection and rights. On the public site it shows a holding text until the notice is approved.
-- `/admin` is the founders' review room. Records are fetched only after sign-in and allowlist authorisation.
+- The founders' review room has a private address, set per environment as `REVIEW_PATH` and never written in this repository. It asks for a password and a one-time code; records are fetched only for a listed reviewer.
 
 Brand values (name, tagline, description, domain, Instagram) live in [lib/site.ts](lib/site.ts). Change them there and every page, metadata tag, robots rule and sitemap entry follows.
 

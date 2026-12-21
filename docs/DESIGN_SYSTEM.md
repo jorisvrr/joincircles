@@ -18,7 +18,7 @@ The website is the public entrance to Circles, not a web version of the app. It 
 
 **Full-screen moments (preserved).** The introduction, “Good to meet you, {name}.”, the referral acknowledgement and the receipt with its Submitted · Review · Decision timeline keep the app's character: blue light, serif reveal, Orbit, a full-width action. The contrast between these moments and the quiet form is intentional.
 
-**Review room.** A denser, functional layout with its own stylesheet ([app/admin/admin.css](../app/admin/admin.css)): status tabs with counts, filters, a tabular list, a detail view with a sticky private-review panel, history and a two-step deletion.
+**Review room.** A denser, functional layout with its own stylesheet ([review.css](../app/%5Broom%5D/review.css)): status tabs with counts, filters, a tabular list, a detail view with a sticky private-review panel, history, a two-step deletion and an activity log. Signing in is one card that changes in place: password, then a one-time code (the first time, with a QR code to set it up).
 
 ## Tokens
 
