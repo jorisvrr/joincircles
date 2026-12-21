@@ -23,7 +23,7 @@ export type Person = {
 type Message = Email & { to: string; reply?: string; tags?: Record<string, string> };
 
 /** The address in "Circles <hello@…>": where the emails come from is also where they can be answered. */
-const contact = () => process.env.MAIL_FROM?.match(/<(.+)>$/)?.[1];
+export const contact = () => process.env.MAIL_FROM?.match(/<(.+)>$/)?.[1];
 /** Who gets which letter. The words and the design are in lib/emails. */
 const compose: Record<Kind, (person: Person) => Message> = {
   confirmation: (person) => ({
@@ -42,7 +42,7 @@ const compose: Record<Kind, (person: Person) => Message> = {
 export async function alert(problem: Problem, hours: number) {
   if (mailGaps().length) return false;
   const period = Math.floor(Date.now() / (hours * 3_600_000));
-  return send(
+  return post(
     { ...letters.alert(problem), to: process.env.NOTIFY_EMAIL! },
     `alert-${problem}-${hours}-${period}`,
   );
@@ -50,7 +50,7 @@ export async function alert(problem: Problem, hours: number) {
 /** Totals for the past week. Its absence on a Monday is a signal too. */
 export async function summary(v: Vitals, found: Problem[]) {
   if (mailGaps().length) return false;
-  return send(
+  return post(
     { ...letters.summary(v, found), to: process.env.NOTIFY_EMAIL! },
     "summary-" + new Date().toISOString().slice(0, 10),
   );
@@ -62,7 +62,7 @@ const endpoint = () => {
     ? test
     : "https://api.resend.com/emails";
 };
-async function send(message: Message, key: string) {
+export async function post(message: Message, key: string) {
   try {
     const response = await fetch(endpoint(), {
       method: "POST",
@@ -111,7 +111,7 @@ export async function claim(sql: postgres.Sql | postgres.TransactionSql, request
 export async function deliver(app: string, kind: Kind, round: number, person: Person): Promise<Outcome> {
   const message = compose[kind](person);
   message.tags = { application: app, kind, round: String(round) };
-  const ok = await send(message, `${app}-${kind}` + (round > 1 ? "-" + round : ""));
+  const ok = await post(message, `${app}-${kind}` + (round > 1 ? "-" + round : ""));
   await db()`select intake.email_result(${app},${kind},${ok})`;
   return ok ? "sent" : "failed";
 }

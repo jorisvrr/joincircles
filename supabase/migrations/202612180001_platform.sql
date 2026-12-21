@@ -1490,7 +1490,10 @@ revoke all on all functions in schema private from public, anon;
 grant execute on all functions in schema private to authenticated;
 revoke all on all tables in schema private from public, anon, authenticated;
 
-grant select on public.communities, public.interests, public.members, public.people to authenticated;
+grant select on public.communities, public.interests, public.people to authenticated;
+-- A member's own row, without what is only for staff: their group, the test mark and the application.
+grant select (id, number, status, onboarding_step, designation, invited_at, joined_at, status_changed_at)
+  on public.members to authenticated;
 grant select on public.profiles to authenticated;
 grant update (first_name, last_name, preferred_name, pronouns, headline, company, industry, city, region, country,
   country_code, bio, currently, looking_for, communities, interests, specialties, open_to, links, avatar_path, handle, visibility, show_currently, show_communities,

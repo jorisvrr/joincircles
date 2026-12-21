@@ -1,11 +1,16 @@
 import "server-only";
 import { headers } from "next/headers";
-import { secure } from "./platform";
+import { environment } from "./config";
+import { site } from "../site";
 
-/** This deployment's origin, for links Supabase Auth sends back (checked against its allow-list). */
+/**
+ * Where links in emails go. In production that is always the real address, whatever host a request
+ * claims to be for; previews and local runs use their own.
+ */
 export async function origin() {
-  const configured = process.env.PLATFORM_URL;
-  if (configured) return configured.replace(/\/$/, "");
-  const host = (await headers()).get("host");
-  return (secure() ? "https://" : "http://") + host;
+  if (environment() === "production") return site.url;
+  if (environment() === "preview" && process.env.VERCEL_URL)
+    return "https://" + (process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL);
+  const host = (await headers()).get("host") ?? "127.0.0.1:3381";
+  return "http://" + (/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) ? host : "127.0.0.1:3381");
 }

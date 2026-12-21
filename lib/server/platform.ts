@@ -21,12 +21,16 @@ export function platform() {
 
 export const secure = () => environment() !== "development";
 
-/** HttpOnly session cookies: the browser never holds the refresh token. */
+/**
+ * HttpOnly session cookies, sent to /app only: the browser never holds the refresh token, and neither
+ * the public site nor the review room ever receives a member's session.
+ */
 export const cookieOptions = () => ({
+  name: secure() ? "__Secure-circles-member" : "circles-member",
   httpOnly: true,
   secure: secure(),
   sameSite: "lax" as const,
-  path: "/",
+  path: "/app",
 });
 
 export const vapid = () => {

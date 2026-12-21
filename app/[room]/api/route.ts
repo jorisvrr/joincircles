@@ -1,8 +1,9 @@
-import { commands } from "@/lib/review";
+import { commands, isStaffCommand } from "@/lib/review";
 import { blockers, isRoom, ready } from "@/lib/server/config";
 import { allowed, allowedFor, refused } from "@/lib/server/database";
 import { enroll, identity, signIn, signOut, verify } from "@/lib/server/auth";
-import { execute, isReviewer, resend, started } from "@/lib/server/review";
+import { accessOf, execute, resend, started } from "@/lib/server/review";
+import { runStaff } from "@/lib/server/staff";
 import {
   dropSession,
   keepSession,
@@ -19,8 +20,8 @@ const reply = (status: number, data?: unknown) =>
 
 /**
  * Every administrative command. In order: this address, this site's own page, a well-formed command,
- * a live Supabase session, the allowlist, a one-time code, and then the allowlist once more inside
- * the database transaction that runs the command.
+ * a live Supabase session, the database's lists of reviewers and staff, a one-time code, and then the
+ * same list once more inside the database transaction that runs the command.
  */
 export async function POST(
   request: Request,
@@ -61,8 +62,8 @@ export async function POST(
       }
       const fresh = await signIn(email, command.password);
       const user = fresh && (await identity(fresh));
-      if (!fresh || !user || !(await isReviewer(user.id))) {
-        /* A correct password for someone who isn't a reviewer gets the same answer as a wrong one. */
+      if (!fresh || !user || !(await accessOf(user.id))) {
+        /* A correct password for someone who has no business here gets the same answer as a wrong one. */
         if (fresh) await signOut(fresh).catch(() => {});
         await refused(user ? "access.denied" : "signin.refused", h, user ? user.id : undefined);
         return reply(401);
@@ -77,7 +78,8 @@ export async function POST(
       if (token) await dropSession();
       return reply(401);
     }
-    if (!(await isReviewer(user.id))) {
+    const access = await accessOf(user.id);
+    if (!access) {
       await refused("access.denied", h, user.id);
       await dropSession();
       await signOut(token).catch(() => {});
@@ -103,13 +105,15 @@ export async function POST(
         return reply(400);
       }
       await keepSession(fresh, now.expires);
-      await started(user.id, at === "enroll");
+      await started(user.id, access, at === "enroll");
       return reply(200, { stage: "ready" });
     }
     /* Everything else needs the one-time code as well as the password. */
     if (at !== "ready") return reply(401);
-    const result =
-      command.action === "resend"
+    if (!isStaffCommand(command) && !access.reviewer) return reply(403);
+    const result = isStaffCommand(command)
+      ? await runStaff(user.id, command)
+      : command.action === "resend"
         ? await resend(user.id, command.id, command.kind)
         : await execute(user.id, command);
     if (result.status === 403) await refused("access.denied", h, user.id);

@@ -27,8 +27,9 @@ export async function memberClient() {
 }
 
 /**
- * The Auth admin client, with the secret key. Server only, and only for what row-level security
- * can't do: creating invited users, banning revoked members and deleting accounts.
+ * The client with the secret key. Server only, and only for what the database can't do itself: creating
+ * invited accounts, setting a password after a code or link, banning, deleting an account and its photos.
+ * It never reads or writes the platform's tables.
  */
 export function serviceClient() {
   const config = platform();

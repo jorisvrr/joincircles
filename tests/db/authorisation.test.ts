@@ -742,7 +742,10 @@ test("invitations: approved applicants only, single use, for the invited address
     await rejects(asStaff(tx, ids.founder, () => tx`select admin.creatable(${waiting})`), /Approve/);
     const app = await application(tx, "fern@example.test");
     const [{ c }] = await asStaff(tx, ids.founder, () => tx`select admin.creatable(${app}) as c`);
-    assert.deepEqual(c, { email: "fern@example.test", user: null });
+    assert.deepEqual([c.email, c.user], ["fern@example.test", null]);
+    // Only what a profile can start from: never the motivation, phone number, referral or review.
+    assert.deepEqual(Object.keys(c.answers).sort(), ["city", "country", "countryCode", "fullName", "industries", "instagram",
+      "linkedin", "projects", "region", "role", "website"]);
     const fern = await account(tx, "fern@example.test");
     const other = await account(tx, "someone@example.test");
     const draft = { first_name: "Fern", last_name: "Example", city: "Utrecht", country: "Netherlands", country_code: "NL" };

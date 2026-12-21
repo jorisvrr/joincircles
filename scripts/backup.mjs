@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
 import { Decrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 import postgres from "postgres";
+import { platformTables } from "../lib/backup-tables.mjs";
 
 const stop = (message) => {
   console.error(message);
@@ -94,8 +95,53 @@ async function open(file) {
   for (const [table, total] of Object.entries(counts))
     if (rows[table].length !== total) stop(`Incomplete: ${table} should have ${total} rows and has ${rows[table].length}.`);
   console.log(`Made ${new Date(created).toLocaleString("en-GB")}. Complete and readable:`);
-  for (const [table, total] of Object.entries(counts)) console.log(`  ${table.padEnd(13)}${total}`);
+  for (const [table, total] of Object.entries(counts)) console.log(`  ${table.padEnd(30)}${total}`);
   return rows;
+}
+
+/** Puts rows back exactly as they were: generated columns are left to the database, numbering goes on. */
+async function fill(tx, name, rows) {
+  const [schema, table] = name.split(".");
+  const columns = await tx`select column_name as name, is_identity = 'YES' as numbered from information_schema.columns
+    where table_schema = ${schema} and table_name = ${table} and is_generated = 'NEVER' order by ordinal_position`;
+  const list = tx(columns.map((c) => c.name));
+  const numbered = columns.find((c) => c.numbered);
+  for (let i = 0; i < rows.length; i += 200)
+    await tx`insert into ${tx(name)} (${list}) ${numbered ? tx`overriding system value` : tx``}
+      select ${list} from jsonb_populate_recordset(null::${tx(name)}, ${tx.json(rows.slice(i, i + 200))})`;
+  if (numbered && rows.length)
+    await tx`select setval(pg_get_serial_sequence(${name}, ${numbered.name}), (select max(${tx(numbered.name)}) from ${tx(name)}))`;
+  const [{ n }] = await tx`select count(*)::int as n from ${tx(name)}`;
+  if (n !== rows.length) throw new Error(`${name} came back incomplete.`);
+}
+
+/**
+ * The member platform: accounts first, without a password, then every table with its triggers resting,
+ * so nobody is notified about something that happened long ago.
+ */
+async function restorePlatform(tx, rows, members) {
+  const [{ used }] = await tx`select exists(select from public.members) as used`;
+  if (used) throw new Error("public.members already has rows. Restore only into an empty database.");
+  const taken = await tx`select u.id from auth.users u where lower(u.email) = any(${rows.accounts.map((a) => a.email)})`;
+  if (taken.length) throw new Error("Some of these accounts already exist here. Restore only into an empty project.");
+  for (const { id, email, created_at } of rows.accounts) {
+    await tx`insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, created_at, updated_at,
+        raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token, email_change, email_change_token_new)
+      values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated', ${email}, now(), ${created_at}, now(),
+        '{"provider":"email","providers":["email"]}', '{}', '', '', '', '')`;
+    await tx`insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+      values (${id}, ${id}, ${tx.json({ sub: id, email, email_verified: true })}, 'email', null, now(), now())`;
+  }
+  for (const name of members) await tx`alter table ${tx(name)} disable trigger user`;
+  /* What the migrations put there makes way for what was there. */
+  for (const name of [...members].reverse()) await tx`delete from ${tx(name)}`;
+  for (const name of members) {
+    const oldest = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
+    await fill(tx, name, name === "public.comments" ? [...rows[name]].sort(oldest) : rows[name]);
+  }
+  for (const name of members) await tx`alter table ${tx(name)} enable trigger user`;
+  await tx`select setval('public.membership_number', (select greatest(max(number), 1) from public.members))`;
+  await tx`insert into intake.admins ${tx(rows.admins.map(({ user_id }) => ({ user_id })))} on conflict do nothing`;
 }
 
 async function restore(file) {
@@ -110,23 +156,19 @@ async function restore(file) {
     onnotice: () => {},
     ssl: ca ? { ca: readFileSync(ca, "utf8"), rejectUnauthorized: true } : false,
   });
-  /* Reviewers belong to a Supabase project, so they are listed again by hand and not copied. */
   const order = ["applications", "history", "emails", "problems", "audit"];
+  /* Backups from before the member platform have none of its tables; newer ones have them all. */
+  const members = platformTables.filter((name) => rows[name]);
+  if (members.length && members.length !== platformTables.length)
+    stop("This backup and these migrations don't belong together. Use the version of the site that made it.");
   try {
     await sql.begin(async (tx) => {
       for (const table of order) {
         const [{ used }] = await tx`select exists(select from intake.${tx(table)}) as used`;
         if (used) throw new Error(`intake.${table} already has rows. Restore only into an empty database.`);
       }
-      for (const table of order)
-        for (let i = 0; i < rows[table].length; i += 200)
-          await tx`insert into intake.${tx(table)} ${table === "audit" ? tx`overriding system value` : tx``}
-            select * from jsonb_populate_recordset(null::intake.${tx(table)}, ${tx.json(rows[table].slice(i, i + 200))})`;
-      await tx`select setval(pg_get_serial_sequence('intake.audit','id'), greatest((select max(id) from intake.audit), 1))`;
-      for (const table of order) {
-        const [{ n }] = await tx`select count(*)::int as n from intake.${tx(table)}`;
-        if (n !== rows[table].length) throw new Error(`intake.${table} came back incomplete.`);
-      }
+      for (const table of order) await fill(tx, "intake." + table, rows[table]);
+      if (members.length) await restorePlatform(tx, rows, members);
     });
   } catch (error) {
     /* A database error can quote a row, so only our own messages and the code are shown. */
@@ -134,9 +176,9 @@ async function restore(file) {
   } finally {
     await sql.end();
   }
-  console.log(`Restored. Two things to do before the site uses this database:
-  1. Delete again every application you erased after this backup was made.
-  2. Add the reviewers to intake.admins (docs/OPERATIONS.md).`);
+  console.log(`Restored. Before the site uses this database:
+  1. Delete again every application and account you erased after this backup was made.
+  2. ${members.length ? "Passwords and authenticator apps aren't in a backup: everyone, you included, chooses a new password with Forgot password." : "Add the reviewers to intake.admins (docs/OPERATIONS.md)."}${members.length ? "\n  3. Photos aren't in this backup. Members add them again, unless Storage itself survived." : ""}`);
 }
 
 const [command, file] = process.argv.slice(2);

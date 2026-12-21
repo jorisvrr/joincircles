@@ -89,21 +89,27 @@ begin
     from public.members m join public.profiles p on p.member_id = m.id where m.application_id = app);
 end $$;
 
--- Checks that an application may become an account; returns its email and any existing auth user.
--- Called before the server asks Supabase Auth for a user, so nothing is created without approval.
+-- Checks that an application may become an account; returns its email, any existing auth user and the
+-- answers a profile can start from. Motivation, contact numbers and review notes stay behind. Called before the server asks Supabase Auth for a user, so nothing is created without approval.
 create function admin.creatable(app uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare a record; existing uuid;
 begin
   perform admin.require();
-  select id, email, status into a from intake.applications where id = app;
+  select * into a from intake.applications where id = app;
   if not found then raise exception 'Not found' using errcode = 'P0002'; end if;
   if a.status <> 'Approved' then raise exception 'Approve the application first' using errcode = '42501'; end if;
   select id into existing from auth.users where lower(email) = lower(a.email);
   if exists (select 1 from public.members m where m.application_id = app or m.id = existing) then
     raise exception 'This application already has an account' using errcode = '23505';
   end if;
-  return jsonb_build_object('email', a.email, 'user', existing);
+  -- Accepting an invitation sets a password: never for an account that opens the review room.
+  if exists (select 1 from intake.admins where user_id = existing) or exists (select 1 from admin.staff where user_id = existing) then
+    raise exception 'This address already belongs to someone on the team' using errcode = '23505';
+  end if;
+  return jsonb_build_object('email', a.email, 'user', existing, 'answers', jsonb_build_object('fullName', a."fullName",
+    'role', a.role, 'industries', a.industries, 'projects', a.projects, 'city', a.city, 'region', a.region, 'country', a.country,
+    'countryCode', a."countryCode", 'website', a.website, 'linkedin', a.linkedin, 'instagram', a.instagram));
 end $$;
 
 -- Whoever this address already belongs to: an existing member is never invited twice.
@@ -118,6 +124,10 @@ begin
     raise exception '%', case state when 'active' then 'This person is already a member'
       when 'suspended' then 'This person''s membership is suspended' when 'revoked' then 'This person''s membership has ended'
       else 'This person already has an invitation' end using errcode = '23505';
+  end if;
+  -- Accepting an invitation sets a password: never for an account that opens the review room.
+  if exists (select 1 from intake.admins where user_id = existing) or exists (select 1 from admin.staff where user_id = existing) then
+    raise exception 'This address already belongs to someone on the team' using errcode = '23505';
   end if;
   return jsonb_build_object('user', existing);
 end $$;

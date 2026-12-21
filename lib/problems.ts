@@ -32,6 +32,18 @@ export const problems = {
     title: "Old applications weren’t deleted",
     text: "Applications older than 12 months are still stored, although the privacy notice promises their deletion.",
   },
+  memberEmails: {
+    title: "Emails to members aren’t arriving",
+    text: "Several emails to members failed or were refused since yesterday. The review room lists them under Security.",
+  },
+  attempts: {
+    title: "Many refused sign-ins",
+    text: "More than fifty sign-ins or invitation codes were refused since yesterday. Look under Security in the review room; attempts are limited automatically.",
+  },
+  errors: {
+    title: "Pages in Circles are failing",
+    text: "Members ran into errors at least ten times since yesterday. The review room lists where, under Security.",
+  },
   checks: {
     title: "The automatic checks aren’t running",
     text: "The last one was over an hour ago, or there hasn’t been one yet. Look at the schedule in Vercel.",
@@ -53,6 +65,16 @@ export type Vitals = {
   emailed: number;
   rejected: number;
   turnedAway: Partial<Record<string, number>>;
+  /** The member platform, once it is switched on. */
+  platform?: {
+    members: number;
+    joined: number;
+    reports: number;
+    feedback: number;
+    errors: number;
+    refused: number;
+    unsent: number;
+  };
 };
 const hours = (since: string | null | undefined) =>
   since ? (Date.now() - new Date(since).getTime()) / 3_600_000 : Infinity;
@@ -65,6 +87,9 @@ export function diagnose(v: Vitals): Problem[] {
   /* Two attempts, because the first may still be busy. */
   if (hours(v.tasks.backup?.done) > 36 && (v.tasks.backup?.attempts ?? 0) >= 2) found.push("backup");
   if (v.overdue > 0) found.push("retention");
+  if ((v.platform?.unsent ?? 0) >= 3) found.push("memberEmails");
+  if ((v.platform?.refused ?? 0) > 50) found.push("attempts");
+  if ((v.platform?.errors ?? 0) >= 10) found.push("errors");
   return found;
 }
 /** The same, for the review room, which also notices when nothing is checking any more. */

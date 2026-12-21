@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ready, same } from "@/lib/server/config";
 import { db } from "@/lib/server/database";
 import { alert } from "@/lib/server/mail";
+import { platform } from "@/lib/server/platform";
 
 const reports: Record<string, string> = {
   "email.delivered": "delivered",
@@ -16,11 +17,14 @@ const reports: Record<string, string> = {
 const event = z.object({
   type: z.string(),
   data: z.object({
-    tags: z.object({
-      application: z.uuid(),
-      kind: z.enum(["confirmation", "notification", "acceptance"]),
-      round: z.string().regex(/^\d{1,3}$/),
-    }),
+    tags: z.union([
+      z.object({
+        application: z.uuid(),
+        kind: z.enum(["confirmation", "notification", "acceptance"]),
+        round: z.string().regex(/^\d{1,3}$/),
+      }),
+      z.object({ member_email: z.uuid() }),
+    ]),
   }),
 });
 const reply = (status: number) =>
@@ -56,8 +60,13 @@ export async function POST(request: Request) {
   /* Alerts and summaries carry no tags, and other events are of no interest here. */
   if (!parsed.success || !reports[parsed.data.type]) return reply(200);
   if (!ready()) return reply(503);
-  const { application, kind, round } = parsed.data.data.tags;
+  const tags = parsed.data.data.tags;
   try {
+    if ("member_email" in tags) {
+      if (platform()) await db()`select admin.email_event(${tags.member_email},${reports[parsed.data.type]})`;
+      return reply(200);
+    }
+    const { application, kind, round } = tags;
     const [row] =
       await db()`select intake.email_event(${application},${kind},${Number(round)},${reports[parsed.data.type]}) as undelivered`;
     if (row.undelivered) await alert("undelivered", 1);

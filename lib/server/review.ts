@@ -1,11 +1,12 @@
 import "server-only";
 import type postgres from "postgres";
 import { db } from "./database";
-import type { Application, Command } from "../review";
+import type { Access, Application, Command, StaffCommand } from "../review";
 import { csv } from "../review";
-import { blockers, environment, launch, mailGaps, upkeepGaps } from "./config";
+import { blockers, environment, launch, mailGaps } from "./config";
 import { claim, deliver, type Outcome as Sent, type Person } from "./mail";
-import { inspect, type Vitals } from "../problems";
+import { health } from "./health";
+import { invite, noteStaffSession, staffRole, type Invited } from "./staff";
 
 type Transaction = postgres.TransactionSql;
 /** Adds to the audit log in the same transaction as the action, so neither happens without the other. */
@@ -18,11 +19,15 @@ async function permitted(sql: Transaction, actor: string) {
     await sql`select intake.reviewer() as reviewer, intake.matches_environment(${environment()}) as matches`;
   return access.matches === true && access.reviewer === actor;
 }
-export async function isReviewer(actor: string) {
-  return db().begin((sql) => permitted(sql, actor));
+/** What someone may do here, from the database's own lists. Nothing means no access at all. */
+export async function accessOf(actor: string): Promise<Access | undefined> {
+  const reviewer = await db().begin((sql) => permitted(sql, actor));
+  const role = await staffRole(actor);
+  return reviewer || role ? { reviewer, role } : undefined;
 }
 /** Notes a completed sign-in. */
-export async function started(actor: string, first: boolean) {
+export async function started(actor: string, access: Access, first: boolean) {
+  if (!access.reviewer) return noteStaffSession(actor);
   await db().begin(async (sql) => {
     if (!(await permitted(sql, actor))) throw new Error("Forbidden");
     if (first) await record(sql, "authenticator.added", null);
@@ -49,13 +54,22 @@ export async function resend(actor: string, id: string, kind: "confirmation" | "
   return { status: outcome === "sent" ? 200 : 502 };
 }
 
-type Data = Exclude<Command["action"], "login" | "logout" | "enroll" | "verify" | "resend">;
+type Data = Exclude<Command["action"], "login" | "logout" | "enroll" | "verify" | "resend" | StaffCommand["action"]>;
 /**
  * Runs a command. An approval reserves its acceptance email in the same transaction; the email goes
- * out only after that has been committed.
+ * out only after that has been committed. Inviting straight away is a second step after the approval:
+ * if it fails the approval stands, and the application offers the invitation again.
  */
 export async function execute(actor: string, command: Extract<Command, { action: Data }>) {
+  const now = command.action === "review" && command.status === "Approved" && command.access === "now";
+  if (now && !["founder", "admin"].includes((await staffRole(actor)) ?? "")) return { status: 403 };
   const { accepted, ...result } = await transact(actor, command);
+  if (command.action === "list" && result.status === 200)
+    return { ...result, data: { ...(result.data as object), health: await health() } };
+  if (now && result.status === 200) {
+    const invited: Invited | "failed" = await invite(actor, command.id, command.cohort, true).catch(() => "failed" as const);
+    return { ...result, data: { invited } };
+  }
   if (!accepted) return result;
   const acceptance: Sent =
     typeof accepted === "string"
@@ -111,6 +125,7 @@ async function transact(
           );
         if (!result.ok) return { status: 409 };
         if (command.status !== "Approved" || before.status === "Approved") return { status: 200 };
+        if (command.access !== "later") return { status: 200 };
         if (mailGaps().length) return { status: 200, accepted: "off" };
         const [person] = await recipient(sql, command.id);
         const mine = await claim(sql, person.request_id, "acceptance");
@@ -150,17 +165,9 @@ async function transact(
             exists(select from intake.emails e where e.application_id=applications.id and e.kind<>'notification' and e.state in ('bounced','complained')) as undelivered
             from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
         const counts = Object.fromEntries(byStatus.map((r) => [r.status, r.count]));
-        const [{ v }] = await sql<{ v: Vitals }[]>`select intake.vitals() as v`;
-        const gaps = upkeepGaps();
-        const health = {
-          gaps,
-          problems: gaps.length ? [] : inspect(v),
-          checked: v.tasks.check?.done ?? null,
-          backup: v.tasks.backup?.done ?? null,
-        };
         return {
           status: 200,
-          data: { items, total, distribution, counts, waiting: blockers(), mail: mailGaps(), launch: launch(), health },
+          data: { items, total, distribution, counts, waiting: blockers(), mail: mailGaps(), launch: launch() },
         };
       }
     }

@@ -2,27 +2,30 @@
 // Member actions. Each one runs as the signed-in member through their own Supabase client, so the
 // database's row-level security and functions decide what is allowed; these only shape input.
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { requireMember, type Viewer } from "@/lib/server/viewer";
+import { requireMember, viewer, type Viewer } from "@/lib/server/viewer";
 import { friendly } from "@/lib/server/errors";
 import { deliver, deliverMessage } from "@/lib/server/push";
+import { updateNotifications } from "@/lib/server/preferences";
 import {
   audiences,
-  checkLink,
   conciergeCategories,
   gatheringCategories,
   gatheringVisibility,
   handleProblem,
-  linkKinds,
   normaliseHandle,
   planKinds,
   planStatus,
-  profileForm,
+  feedbackKinds,
   reactions,
+  readLinks,
+  readPart,
   reportReasons,
 } from "@/lib/platform";
+import { fromLocal } from "@/lib/time";
 import type { FormState } from "./auth";
 
 type Result = { error?: string } | void;
@@ -43,35 +46,22 @@ async function as<T>(fn: (v: Viewer) => PromiseLike<{ data: T; error: { code?: s
 
 export async function updateProfile(_: FormState, form: FormData): Promise<FormState> {
   const v = await requireMember();
-  const parsed = profileForm.safeParse({
-    full_name: field(form, "full_name"),
-    preferred_name: field(form, "preferred_name"),
-    pronouns: field(form, "pronouns"),
-    headline: field(form, "headline"),
-    company: field(form, "company"),
-    industry: field(form, "industry"),
-    city: field(form, "city"),
-    country: field(form, "country"),
-    bio: field(form, "bio"),
-    currently: field(form, "currently"),
-    communities: form.getAll("communities").map(String),
-    interests: form.getAll("interests").map(String),
-    open_to: form.getAll("open_to").map(String),
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const profile = {};
+  for (const part of ["name", "extras", "place", "work", "about", "interests"] as const) {
+    const read = readPart(part, form);
+    if (!read.success) return { error: read.error.issues[0].message };
+    Object.assign(profile, read.data);
+  }
   const handle = normaliseHandle(field(form, "handle"));
   const problem = handleProblem(handle);
   if (problem) return { error: problem };
-  const links: { kind: string; url: string }[] = [];
-  for (const kind of Object.keys(linkKinds) as (keyof typeof linkKinds)[]) {
-    const raw = field(form, "link_" + kind);
-    if (!raw) continue;
-    const checked = checkLink(kind, raw);
-    if (checked.error) return { error: `${linkKinds[kind]}: ${checked.error}` };
-    links.push({ kind, url: checked.url! });
-  }
-  const { error } = await v.supabase.from("profiles").update({ ...parsed.data, handle, links }).eq("member_id", v.id);
-  if (error) return { error: error.code === "23505" ? "That handle is already taken. Try another." : friendly(error) };
+  const read = readLinks(form);
+  if ("error" in read) return { error: read.error };
+  const { error } = await v.supabase
+    .from("profiles")
+    .update({ ...profile, handle, links: read.links })
+    .eq("member_id", v.id);
+  if (error) return { error: error.code === "23505" ? "That username is already taken. Try another." : friendly(error) };
   refresh();
   return { ok: "Saved." };
 }
@@ -97,26 +87,8 @@ export async function updatePrivacy(_: FormState, form: FormData): Promise<FormS
 }
 
 export async function updateSettings(_: FormState, form: FormData): Promise<FormState> {
-  const parsed = z
-    .object({
-      message_audience: z.enum(["connections", "requests"]),
-      preview: z.enum(["general", "full"]),
-    })
-    .safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "Something in that doesn't fit." };
-  const on = (name: string) => form.get(name) === "on";
-  const { error } = await as((v) =>
-    v.supabase
-      .from("member_settings")
-      .update({
-        ...parsed.data,
-        notify_network: on("notify_network"),
-        notify_gatherings: on("notify_gatherings"),
-        notify_concierge: on("notify_concierge"),
-        notify_travel: on("notify_travel"),
-      })
-      .eq("member_id", v.id),
-  );
+  const v = await requireMember();
+  const error = await updateNotifications(v, form);
   if (error) return { error };
   refresh();
   return { ok: "Saved." };
@@ -125,8 +97,9 @@ export async function updateSettings(_: FormState, form: FormData): Promise<Form
 const photoPath = /^[0-9a-f-]{36}\/[a-z0-9-]{8,64}\.(jpg|webp|png)$/;
 export async function setAvatar(path: string | null): Promise<Result> {
   if (path !== null && !photoPath.test(path)) return { error: "That photo couldn't be used." };
-  const v = await requireMember();
-  if (path && !path.startsWith(v.id + "/")) return { error: "That photo couldn't be used." };
+  /* Also while setting up a profile; the database decides whether this member may. */
+  const v = await viewer();
+  if (!v || (path && !path.startsWith(v.id + "/"))) return { error: "That photo couldn't be used." };
   const previous = v.profile.avatar_path;
   const { error } = await v.supabase.from("profiles").update({ avatar_path: path }).eq("member_id", v.id);
   if (error) return { error: friendly(error) };
@@ -140,15 +113,16 @@ export async function createPost(_: FormState, form: FormData): Promise<FormStat
   const body = field(form, "body");
   if (!body) return { error: "Write something first." };
   if (body.length > 2000) return { error: "At most 2,000 characters." };
-  const media = field(form, "media") || null;
-  if (media && !photoPath.test(media)) return { error: "That photo couldn't be used." };
+  const media = form.getAll("media").map(String).filter(Boolean);
+  if (media.length > 6) return { error: "At most six photos." };
+  if (media.some((path) => !photoPath.test(path))) return { error: "That photo couldn't be used." };
   const gathering = field(form, "gathering_id") || null;
   if (gathering && !uuid.safeParse(gathering).success) return { error: "That gathering isn't available." };
   const { v, error } = await as((v) =>
     v.supabase.from("posts").insert({
       body,
       audience: form.get("audience") === "connections" ? "connections" : "members",
-      media_path: media,
+      media,
       gathering_id: gathering,
     }),
   );
@@ -177,11 +151,23 @@ export async function editPost(id: string, body: string): Promise<Result> {
 export async function deletePost(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return;
   const { v, data, error } = await as((v) =>
-    v.supabase.from("posts").delete().eq("id", id).eq("author", v.id).select("media_path"),
+    v.supabase.from("posts").delete().eq("id", id).eq("author", v.id).select("media"),
   );
   if (error) return { error };
-  const media = data?.[0]?.media_path;
-  if (media) await v.supabase.storage.from("media").remove([media]);
+  const media = data?.[0]?.media ?? [];
+  if (media.length) await v.supabase.storage.from("media").remove(media);
+  refresh();
+}
+
+/** Keeps a post for later. Only this member ever sees what they saved. */
+export async function savePost(post: string, keep: boolean): Promise<Result> {
+  if (!uuid.safeParse(post).success) return;
+  const { error } = await as((v) =>
+    keep
+      ? v.supabase.from("saved_posts").upsert({ post_id: post }, { onConflict: "member_id,post_id", ignoreDuplicates: true })
+      : v.supabase.from("saved_posts").delete().eq("post_id", post).eq("member_id", v.id),
+  );
+  if (error) return { error };
   refresh();
 }
 
@@ -190,12 +176,24 @@ export async function addComment(_: FormState, form: FormData): Promise<FormStat
   const body = field(form, "body");
   if (!uuid.safeParse(post).success) return { error: "That post isn't available." };
   if (!body || body.length > 1000) return { error: "Write a reply of up to 1,000 characters." };
-  const { v, error } = await as((v) => v.supabase.from("comments").insert({ post_id: post, body }));
+  const parent = field(form, "parent_id") || null;
+  if (parent && !uuid.safeParse(parent).success) return { error: "That reply isn't available." };
+  const { v, error } = await as((v) => v.supabase.from("comments").insert({ post_id: post, body, parent_id: parent }));
   if (error) return { error };
-  const { data: p } = await v.supabase.from("posts").select("author").eq("id", post).maybeSingle();
-  push(p?.author, ...(await mentionedMembers(v, body)));
+  const [{ data: p }, { data: c }] = await Promise.all([
+    v.supabase.from("posts").select("author").eq("id", post).maybeSingle(),
+    parent ? v.supabase.from("comments").select("author").eq("id", parent).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  push(p?.author, c?.author, ...(await mentionedMembers(v, body)));
   refresh();
   return { ok: "Replied." };
+}
+
+export async function editComment(id: string, body: string): Promise<Result> {
+  if (!uuid.safeParse(id).success || !body.trim() || body.length > 1000) return { error: "Write a reply of up to 1,000 characters." };
+  const { error } = await as((v) => v.supabase.from("comments").update({ body: body.trim() }).eq("id", id).eq("author", v.id));
+  if (error) return { error };
+  refresh();
 }
 
 export async function deleteComment(id: string): Promise<Result> {
@@ -279,7 +277,7 @@ export async function report(_: FormState, form: FormData): Promise<FormState> {
 
 // Messaging ---------------------------------------------------------------------------------------
 
-export type SentMessage = { id: string; created_at: string; body: string; client_id: string; conversation_id: string };
+export type SentMessage = { id: string; created_at: string; body: string; media_path: string | null; client_id: string; conversation_id: string };
 
 export async function startConversation(_: FormState, form: FormData): Promise<FormState> {
   const target = field(form, "target");
@@ -306,11 +304,19 @@ async function afterMessage(v: Viewer, conversation: string) {
   else push(other.member_id);
 }
 
-export async function sendMessage(conversation: string, body: string, client: string): Promise<{ error?: string; message?: SentMessage }> {
+export async function sendMessage(
+  conversation: string,
+  body: string,
+  client: string,
+  photo: string | null = null,
+): Promise<{ error?: string; message?: SentMessage }> {
   if (!uuid.safeParse(conversation).success || !uuid.safeParse(client).success) return { error: "That conversation isn't available." };
   const text = body.trim();
-  if (!text || text.length > 4000) return { error: "Messages can be up to 4,000 characters." };
-  const { v, data, error } = await as((v) => v.supabase.rpc("send_message", { conversation, body: text, client }));
+  if ((!text && !photo) || text.length > 4000) return { error: "Messages can be up to 4,000 characters." };
+  if (photo && !photoPath.test(photo)) return { error: "That photo couldn't be used." };
+  const { v, data, error } = await as((v) =>
+    v.supabase.rpc("send_message", { conversation, body: text, client, ...(photo ? { media: photo } : {}) }),
+  );
   if (error) return { error };
   await afterMessage(v, conversation);
   return { message: data as unknown as SentMessage };
@@ -332,8 +338,11 @@ export async function editMessage(message: string, body: string): Promise<Result
 
 export async function deleteMessage(message: string): Promise<Result> {
   if (!uuid.safeParse(message).success) return;
-  const { error } = await as((v) => v.supabase.rpc("delete_message", { message }));
-  return error ? { error } : undefined;
+  const v = await requireMember();
+  const { data } = await v.supabase.from("messages").select("media_path").eq("id", message).eq("sender", v.id).maybeSingle();
+  const { error } = await v.supabase.rpc("delete_message", { message });
+  if (error) return { error: friendly(error) };
+  if (data?.media_path) await v.supabase.storage.from("chat").remove([data.media_path]);
 }
 
 export async function markRead(conversation: string): Promise<void> {
@@ -360,7 +369,7 @@ const gatheringForm = z
     category: z.enum(Object.keys(gatheringCategories) as [keyof typeof gatheringCategories]),
     visibility: z.enum(Object.keys(gatheringVisibility) as [keyof typeof gatheringVisibility]),
     approval: z.enum(["ask", "direct"]),
-    starts_at: z.iso.datetime({ offset: true }),
+    starts_at: z.iso.datetime({ message: "Choose a date and time." }),
     hours: z.coerce.number().min(0.5).max(72),
     capacity: z.coerce.number().int().min(1, "At least one place.").max(500),
     area: z.string().trim().max(120),
@@ -371,16 +380,13 @@ const gatheringForm = z
   .refine((g) => g.visibility !== "communities" || g.communities.length > 0, "Choose at least one community.");
 
 function readGathering(form: FormData) {
-  const local = field(form, "starts_at");
-  const zone = field(form, "zone") || "+01:00";
-  const starts = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? local + ":00" + zone : local;
   return gatheringForm.safeParse({
     title: field(form, "title"),
     summary: field(form, "summary"),
     category: field(form, "category"),
     visibility: field(form, "visibility"),
     approval: field(form, "approval") || "ask",
-    starts_at: starts,
+    starts_at: fromLocal(field(form, "starts_at"))?.toISOString() ?? "",
     hours: field(form, "hours") || "3",
     capacity: field(form, "capacity") || "8",
     area: field(form, "area"),
@@ -585,11 +591,10 @@ export async function createPlan(_: FormState, form: FormData): Promise<FormStat
     });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const p = parsed.data;
-  const zone = field(form, "zone") || "+01:00";
   const { error } = await as((v) =>
     v.supabase.from("plans").insert({
       ...p,
-      starts_at: p.starts_at ? new Date(p.starts_at + ":00" + zone).toISOString() : null,
+      starts_at: fromLocal(p.starts_at)?.toISOString() ?? null,
     }),
   );
   if (error) return { error };
@@ -612,7 +617,7 @@ export async function readAllNotifications(): Promise<Result> {
 }
 
 export async function openNotification(id: string, link: string) {
-  if (!uuid.safeParse(id).success || !/^\/[a-z0-9/_@.-]*$/.test(link)) redirect("/app/notifications");
+  if (!uuid.safeParse(id).success || !/^\/app\/[a-z0-9/_@.-]*$/.test(link)) redirect("/app/notifications");
   const v = await requireMember();
   await v.supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id).is("read_at", null);
   redirect(link);
@@ -650,4 +655,72 @@ export async function stopPush(endpoint: string | null): Promise<Result> {
   else await v.supabase.from("push_subscriptions").delete().eq("member_id", v.id);
   await v.supabase.from("member_settings").update({ push: false }).eq("member_id", v.id);
   refresh();
+}
+
+// Feedback -----------------------------------------------------------------------------------------
+
+/** What the browser says about itself, cut down to a kind of device and a browser's name and version. */
+function described(agent: string) {
+  const device = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? (/Mobile/.test(agent) ? "Android phone" : "Android tablet")
+    : /Macintosh/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "Other";
+  const found = [[/Instagram ([\d.]+)/, "Instagram"], [/Edg\/(\d+)/, "Edge"], [/(?:Firefox|FxiOS)\/(\d+)/, "Firefox"], [/(?:Chrome|CriOS)\/(\d+)/, "Chrome"], [/Version\/([\d.]+).*Safari/, "Safari"]] as const;
+  for (const [pattern, name] of found) {
+    const m = agent.match(pattern);
+    if (m) return { device, browser: `${name} ${m[1]}`.slice(0, 60) };
+  }
+  return { device, browser: "Other" };
+}
+
+export async function sendFeedback(_: FormState, form: FormData): Promise<FormState> {
+  const v = await requireMember("/app/account/feedback");
+  const read = z
+    .object({
+      kind: z.enum(Object.keys(feedbackKinds) as [keyof typeof feedbackKinds]),
+      body: z.string().trim().min(1, "Write something first.").max(4000, "At most 4,000 characters."),
+      rating: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1).max(5)]),
+      screen: z.string().max(100),
+      screenshots: z.array(z.string().regex(photoPath)).max(3, "At most three screenshots."),
+    })
+    .safeParse({
+      kind: field(form, "kind"),
+      body: field(form, "body"),
+      rating: field(form, "rating"),
+      screen: field(form, "screen"),
+      screenshots: form.getAll("screenshot").map(String).filter(Boolean),
+    });
+  if (!read.success) return { error: read.error.issues[0].message };
+  const { screen, ...rest } = read.data;
+  const { error } = await v.supabase.from("feedback").insert({
+    ...rest,
+    /* Which screen, never which person, post or conversation. */
+    screen: screenName(screen),
+    ...described((await headers()).get("user-agent") ?? ""),
+    version: (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7),
+  });
+  if (error) return { error: friendly(error) };
+  return { ok: "Thank you. We read everything." };
+}
+function screenName(path: string) {
+  const [, app, area = "", detail] = path.split("?")[0].split("/");
+  if (app !== "app" || !/^[a-z-]{0,30}$/.test(area)) return "";
+  const known = ["new", "edit", "profile", "privacy", "settings", "blocked", "install", "password", "delete", "feedback"];
+  return "/app" + (area && "/" + area) + (detail ? (known.includes(detail) ? "/" + detail : "/:id") : "");
+}
+
+/** A few questions after some time in Circles, if staff have switched them on. Every answer is optional. */
+export async function sendSurvey(_: FormState, form: FormData): Promise<FormState> {
+  const v = await requireMember("/app/account/feedback");
+  const answers: Record<string, string> = {};
+  for (const key of ["best", "missing", "recommend"]) {
+    const value = field(form, key).slice(0, 600);
+    if (value) answers[key] = value;
+  }
+  const rating = z.coerce.number().int().min(1).max(5).safeParse(form.get("rating"));
+  if (!rating.success && !Object.keys(answers).length) return { error: "Answer at least one question." };
+  const { error } = await v.supabase.from("feedback").insert({
+    kind: "survey", answers, rating: rating.success ? rating.data : null,
+    ...described((await headers()).get("user-agent") ?? ""), version: (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7),
+  });
+  if (error) return { error: friendly(error) };
+  return { ok: "Thank you. That helps." };
 }

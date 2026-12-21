@@ -29,10 +29,14 @@ export const empty: Filters = {
 };
 const target = { id: z.uuid(), version: z.string().datetime({ offset: true }) };
 
-/* ── The member platform: membership, community, concierge and figures ── */
+/* ── The member platform: membership, invitations, settings, moderation and figures ── */
 const words = (max: number) => z.string().trim().max(max).regex(/^[^\0]*$/);
 const required = (max: number) => words(max).min(1);
 const when = z.union([z.literal(""), z.string().datetime({ offset: true })]);
+const page = z.int().min(0).max(10000);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** The group of testers someone belongs to, such as "First testers". Empty for none. */
+const cohort = words(40);
 export const memberStatuses = ["invited", "onboarding", "active", "suspended", "revoked"] as const;
 export const conciergeStatuses = [
   "submitted",
@@ -43,42 +47,46 @@ export const conciergeStatuses = [
   "cancelled",
 ] as const;
 export const reportStatuses = ["open", "reviewing", "actioned", "dismissed"] as const;
-/** Commands that act on the platform. They need a staff role; the intake commands need a reviewer. */
-export const staffActions = [
-  "whoami",
-  "overview",
-  "history",
-  "invitation",
-  "invite",
-  "revoke-invitation",
-  "members",
-  "member",
-  "member-status",
-  "reports",
-  "resolve-report",
-  "remove-content",
+export const feedbackStatuses = ["new", "planned", "in_progress", "resolved", "declined"] as const;
+export const priorities = ["low", "normal", "high"] as const;
+export const staffRoles = ["admin", "moderator", "concierge"] as const;
+/** The switches in the review room. The database holds the same list and enforces every one. */
+export const switches = [
+  "beta",
+  "member_access",
+  "invitations",
+  "applications",
+  "maintenance",
+  "feed",
+  "discovery",
+  "messaging",
   "gatherings",
-  "cancel-gathering",
   "concierge",
-  "concierge-request",
-  "concierge-reply",
-  "concierge-status",
-  "concierge-propose",
-  "concierge-withdraw",
-  "concierge-note",
+  "survey",
 ] as const;
+export type Switch = (typeof switches)[number];
+
+/** Commands that act on the platform. They need a staff role; the intake commands need a reviewer. */
 const staffCommands = [
-  z.strictObject({ action: z.literal("whoami") }),
   z.strictObject({ action: z.literal("overview") }),
-  z.strictObject({ action: z.literal("history"), page: z.int().min(0).max(10000) }),
-  z.strictObject({ action: z.literal("invitation"), id: z.uuid() }),
-  z.strictObject({ action: z.literal("invite"), id: z.uuid() }),
-  z.strictObject({ action: z.literal("revoke-invitation"), member: z.uuid() }),
+  z.strictObject({ action: z.literal("history"), page }),
+  z.strictObject({ action: z.literal("account"), id: z.uuid() }),
+  z.strictObject({ action: z.literal("invitations") }),
+  z.strictObject({ action: z.literal("invite"), id: z.uuid(), cohort, send: z.boolean() }),
+  z.strictObject({
+    action: z.literal("invite-person"),
+    email: z.email().max(254),
+    name: required(120),
+    cohort,
+    send: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal("reissue"), member: z.uuid(), send: z.boolean() }),
+  z.strictObject({ action: z.literal("withdraw-code"), member: z.uuid() }),
   z.strictObject({
     action: z.literal("members"),
     search: words(120),
     status: z.union([z.literal(""), z.enum(memberStatuses)]),
-    page: z.int().min(0).max(10000),
+    page,
   }),
   z.strictObject({ action: z.literal("member"), member: z.uuid() }),
   z.strictObject({
@@ -86,6 +94,12 @@ const staffCommands = [
     member: z.uuid(),
     change: z.enum(["suspend", "reinstate", "revoke"]),
     note: required(2000),
+  }),
+  z.strictObject({ action: z.literal("describe-member"), member: z.uuid(), cohort, test: z.boolean() }),
+  z.strictObject({
+    action: z.literal("member-role"),
+    member: z.uuid(),
+    role: z.union([z.literal(""), z.enum(staffRoles)]),
   }),
   z.strictObject({ action: z.literal("reports"), status: z.union([z.literal(""), z.enum(reportStatuses)]) }),
   z.strictObject({
@@ -117,7 +131,34 @@ const staffCommands = [
   }),
   z.strictObject({ action: z.literal("concierge-withdraw"), proposal: z.uuid() }),
   z.strictObject({ action: z.literal("concierge-note"), request: z.uuid(), body: required(2000) }),
+  z.strictObject({ action: z.literal("settings") }),
+  z.strictObject({ action: z.literal("change-setting"), setting: z.enum(switches), value: z.boolean() }),
+  z.strictObject({ action: z.literal("invitation-days"), days: z.int().min(1).max(30) }),
+  z.strictObject({ action: z.literal("announcements") }),
+  z.strictObject({ action: z.literal("announce"), title: required(120), body: required(4000), cohort, email: z.boolean() }),
+  z.strictObject({ action: z.literal("withdraw-announcement"), announcement: z.uuid() }),
+  z.strictObject({
+    action: z.literal("feedback"),
+    status: z.union([z.literal(""), z.literal("open"), z.enum(feedbackStatuses)]),
+    kind: z.union([z.literal(""), z.enum(["general", "bug", "idea", "usability", "survey"])]),
+  }),
+  z.strictObject({
+    action: z.literal("update-feedback"),
+    feedback: z.uuid(),
+    status: z.enum(feedbackStatuses),
+    priority: z.enum(priorities),
+    kind: z.enum(["general", "bug", "idea", "usability", "survey"]),
+    note: words(2000),
+  }),
+  z.strictObject({ action: z.literal("operations") }),
+  z.strictObject({ action: z.literal("signins"), page }),
+  z.strictObject({ action: z.literal("figures"), since: date, until: date }),
 ] as const;
+const staffCommand = z.discriminatedUnion("action", staffCommands);
+export type StaffCommand = z.output<typeof staffCommand>;
+const staffActions = new Set<string>(staffCommands.map((c) => c.shape.action.value));
+export const isStaffCommand = (command: { action: string }): command is StaffCommand =>
+  staffActions.has(command.action);
 export const commands = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("login"),
@@ -149,11 +190,10 @@ export const commands = z.discriminatedUnion("action", [
     action: z.literal("review"),
     ...target,
     status: z.enum(statuses),
-    note: z
-      .string()
-      .trim()
-      .max(3000)
-      .regex(/^[^\0]*$/),
+    note: words(3000),
+    /** What an approval does: access later (with the acceptance email), an invitation now, or nothing yet. */
+    access: z.enum(["later", "now", "silent"]).default("later"),
+    cohort: cohort.default(""),
   }),
   z.strictObject({
     action: z.literal("delete"),
@@ -163,6 +203,8 @@ export const commands = z.discriminatedUnion("action", [
   ...staffCommands,
 ]);
 export type Command = z.output<typeof commands>;
+/** What the signed-in person may use here. */
+export type Access = { reviewer: boolean; role: string | null };
 export type Application = Answers & {
   id: string;
   status: (typeof statuses)[number];

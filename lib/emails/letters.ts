@@ -58,27 +58,47 @@ export function acceptance(person: Pick<Applicant, "fullName">, timeframe: strin
   });
 }
 
-/** For later: when the platform opens. The only email to a member that has a button. */
+/** An invitation with a code for one person, once. `early` while Circles isn't open to every member yet. */
 export function access(
-  person: Pick<Applicant, "fullName"> & { link: string; code: string; until: string },
+  person: Pick<Applicant, "fullName"> & { link: string; code: string; until: string; early?: boolean },
   options: Options = {},
 ) {
   return letter({
     ...options,
     occasion: true,
-    subject: "Your access to Circles",
+    subject: person.early ? "Your early access to Circles" : "Your access to Circles",
     preview: "Your place is ready.",
     parts: [
       heading("Come in."),
       greeting(person.fullName),
-      paragraph("Circles is open, and your place is ready. Use the code below the first time you enter. It works once and is meant only for you."),
+      paragraph(
+        person.early
+          ? "You’re among the first members we’re inviting into Circles. Use the code below the first time you enter. It works once and is meant only for you."
+          : "Circles is open, and your place is ready. Use the code below the first time you enter. It works once and is meant only for you.",
+      ),
       facts([["Access code", person.code], ["Valid until", person.until]]),
       action("Enter Circles", person.link),
     ],
     note: { text: "We’ll never ask you for this code. If you didn’t expect this email, reply and let us know." },
   });
 }
-/** For later: a member asked for a new password. */
+/** Once, when someone has set up their profile. */
+export function welcome(person: Pick<Applicant, "fullName"> & { number: string; link: string }, options: Options = {}) {
+  return letter({
+    ...options,
+    subject: "Your membership is active",
+    preview: "You’re a member of Circles.",
+    parts: [
+      heading("Good to have you."),
+      greeting(person.fullName),
+      paragraph("Your profile is ready and your membership is active. You decide what other members see, and you can change it whenever you like."),
+      facts([["Membership", person.number]]),
+      action("Open Circles", person.link),
+    ],
+    note: { text: "Something unclear, or not working? Tell us in Circles under Account, or reply to this email." },
+  });
+}
+/** A member asked for a new password. */
 export function newPassword(person: { link: string; minutes: number }, options: Options = {}) {
   return letter({
     ...options,
@@ -90,6 +110,43 @@ export function newPassword(person: { link: string; minutes: number }, options: 
       action("Choose a new password", person.link),
     ],
     note: { text: "If this wasn’t you, ignore this email. Your password stays as it is." },
+  });
+}
+export function passwordChanged(options: Options = {}) {
+  return letter({
+    ...options,
+    subject: "Your password was changed",
+    preview: "Other devices have been signed out.",
+    parts: [
+      heading("Password changed."),
+      paragraph("The password of your Circles account was just changed. Every other device has been signed out."),
+      paragraph("If this was you, there’s nothing you need to do. If it wasn’t, reply to this email straight away."),
+    ],
+  });
+}
+/** News from Circles, written by the founder. Plain words only: links in it aren’t made clickable. */
+export function announcement(person: { title: string; body: string; link: string }, options: Options = {}) {
+  return letter({
+    ...options,
+    subject: person.title.length < 50 ? person.title : "News from Circles",
+    preview: person.body.replace(/\s+/g, " ").slice(0, 90),
+    parts: [
+      heading(person.title),
+      ...person.body.split(/\n\s*\n/).map((p) => paragraph(p.replace(/\s+/g, " ").trim())).filter((p) => p.text),
+      action("Open Circles", person.link),
+    ],
+    note: { text: "You receive this as a member of Circles. You can turn off news in your notification settings." },
+  });
+}
+/** At most one a day, and only for members who asked for it. Never says who or what about. */
+export function updates(person: { firstName: string; waiting: number; link: string }, options: Options = {}) {
+  const what = person.waiting === 1 ? "One thing is waiting for you in Circles." : `${person.waiting} things are waiting for you in Circles.`;
+  return letter({
+    ...options,
+    subject: "Something is waiting for you",
+    preview: what,
+    parts: [heading("While you were away."), greeting(person.firstName), paragraph(what), action("Open Circles", person.link)],
+    note: { text: "You asked for these emails. You can turn them off in your notification settings." },
   });
 }
 
@@ -133,6 +190,12 @@ export function summary(v: Vitals, found: Problem[], options: Options = {}) {
         ["Emails sent", `${v.emailed}, of which ${v.undelivered} not delivered`],
         ["Submissions refused", String(away)],
         ["Last backup", last ? new Date(last).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Amsterdam" }) : "None yet"],
+        ...(v.platform
+          ? ([
+              ["Members", `${v.platform.members}, of which ${v.platform.joined} new`],
+              ["Reports and feedback to look at", `${v.platform.reports} and ${v.platform.feedback}`],
+            ] as [string, string][])
+          : []),
         ...(v.expiring ? ([["Deleted within a month", `${v.expiring}, 12 months after arriving`]] as [string, string][]) : []),
       ]),
     ],

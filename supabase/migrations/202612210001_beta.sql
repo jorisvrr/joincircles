@@ -48,7 +48,8 @@ end $$;
 
 create function public.platform_settings() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_object_agg(key, value) from private.settings where key not in ('applications', 'invitation_days')
+  select jsonb_object_agg(key, value) || jsonb_build_object('open', private.open_for(auth.uid()))
+  from private.settings where key not in ('applications', 'invitation_days', 'invitations')
 $$;
 -- For the server itself: also before anyone has signed in.
 create function admin.settings() returns jsonb
@@ -151,6 +152,20 @@ begin
   order by f.name, f.id limit 31;
 end $$;
 
+-- The feed: everything the member may read, or only their connections, people near them, or what they
+-- saved. Newest first and nothing else: no ranking.
+create function public.feed(scope text default 'all', before timestamptz default null, most int default 20) returns setof uuid
+language sql stable security invoker set search_path = '' as $$
+  select p.id from public.posts p
+  where private.enabled('feed') and (before is null or p.created_at < before) and case scope
+    when 'connections' then p.author = auth.uid() or private.connected(auth.uid(), p.author)
+    when 'near' then exists (select 1 from public.people a, public.profiles me where me.member_id = auth.uid() and a.id = p.author
+      and me.country_code <> '' and a.country_code = me.country_code)
+    when 'saved' then exists (select 1 from public.saved_posts s where s.post_id = p.id)
+    else scope = 'all' end
+  order by p.created_at desc limit least(greatest(most, 1), 50)
+$$;
+
 -- People this member may like to know, each with the reason: what the two of them really share.
 create function public.introductions(most int default 3) returns table (id uuid, shared_communities text[],
   shared_interests text[], same_city boolean, mutual int)
@@ -177,20 +192,25 @@ create table public.announcements (
   title text not null check (length(btrim(title)) between 1 and 120),
   body text not null check (length(btrim(body)) between 1 and 4000),
   cohort text not null default '' check (length(cohort) <= 40),
+  -- Also as an email, to members who want news from Circles.
+  by_email boolean not null default false,
   created_by uuid not null,
   created_at timestamptz not null default now(),
   withdrawn_at timestamptz
 );
 alter table public.announcements enable row level security;
+create function private.my_cohort() returns text language sql stable security definer set search_path = '' as $$
+  select cohort from public.members where id = auth.uid()
+$$;
 create policy addressed on public.announcements for select to authenticated using (
-  (select private.is_active()) and withdrawn_at is null and (cohort = '' or cohort = (select m.cohort from public.members m
-    where m.id = (select auth.uid()))));
+  (select private.is_active()) and withdrawn_at is null and (cohort = '' or cohort = (select private.my_cohort())));
 
-create function admin.announce(title text, body text, cohort text default '') returns jsonb
+create function admin.announce(title text, body text, cohort text default '', by_email boolean default false) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := admin.require(); a public.announcements; who uuid; n int := 0;
 begin
-  insert into public.announcements (title, body, cohort, created_by) values (btrim(title), btrim(body), btrim(coalesce(cohort, '')), me)
+  insert into public.announcements (title, body, cohort, by_email, created_by)
+    values (btrim(title), btrim(body), btrim(coalesce(cohort, '')), by_email, me)
     returning * into a;
   for who in select m.id from public.members m where m.status = 'active' and (a.cohort = '' or m.cohort = a.cohort) loop
     perform private.notify(who, 'announcements', 'announcement.published', null, a.id, '/app/announcements/' || a.id);
@@ -208,13 +228,14 @@ begin
   delete from public.notifications where kind = 'announcement.published' and subject_id = announcement;
   perform admin.log('announcement.withdrawn', null, 'announcement', announcement, '');
 end $$;
-create function admin.announcements() returns table (id uuid, title text, body text, cohort text, created_at timestamptz,
-  withdrawn_at timestamptz, seen bigint, sent bigint)
+create function admin.announcements() returns table (id uuid, title text, body text, cohort text, by_email boolean,
+  created_at timestamptz, withdrawn_at timestamptz, seen bigint, sent bigint, emailed bigint)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform admin.require();
-  return query select a.id, a.title, a.body, a.cohort, a.created_at, a.withdrawn_at,
-    count(n.id) filter (where n.read_at is not null), count(n.id)
+  return query select a.id, a.title, a.body, a.cohort, a.by_email, a.created_at, a.withdrawn_at,
+    count(n.id) filter (where n.read_at is not null), count(n.id),
+    (select count(*) from admin.emails e where e.kind = 'announcement' and e.about = a.id::text and e.state in ('sent', 'delayed', 'delivered'))
     from public.announcements a left join public.notifications n on n.subject_id = a.id and n.kind = 'announcement.published'
     group by a.id order by a.created_at desc limit 50;
 end $$;
@@ -340,6 +361,41 @@ begin
   from due d join auth.users u on u.id = d.recipient join public.profiles p on p.member_id = d.recipient
   where d.recipient in (select recipient from marked);
 end $$;
+
+-- Who still has to receive an announcement by email. The email record keeps it to once per person.
+create function admin.unsent_announcements() returns table (member uuid, address text, about text, title text, body text)
+language sql stable security definer set search_path = '' as $$
+  select m.id, lower(u.email), a.id::text, a.title, a.body from public.announcements a
+  join public.members m on m.status = 'active' and (a.cohort = '' or m.cohort = a.cohort) and m.joined_at < a.created_at
+  join public.member_settings s on s.member_id = m.id and s.notify_announcements
+  join auth.users u on u.id = m.id
+  where a.by_email and a.withdrawn_at is null and a.created_at > now() - interval '3 days'
+    and not exists (select 1 from admin.emails e where e.member_id = m.id and e.kind = 'announcement' and e.about = a.id::text)
+  order by a.created_at, m.number limit 25
+$$;
+
+-- Push: the newest notification of each member that hasn't been pushed, for every device they turned it on for.
+-- Without recipients, whoever has one from the last few minutes.
+create function admin.push_due(recipients uuid[]) returns table (subscription uuid, endpoint text, p256dh text, auth text,
+  preview text, category text, kind text, actor text, link text)
+language sql security definer set search_path = '' as $$
+  with marked as (
+    update public.notifications n set pushed_at = now() where (recipients is null or n.recipient = any (recipients)) and n.pushed_at is null
+      and n.created_at > now() - interval '5 minutes' returning n.recipient, n.category, n.kind, n.actor, n.link, n.created_at
+  ), latest as (select distinct on (m.recipient) m.* from marked m order by m.recipient, m.created_at desc)
+  select s.id, s.endpoint, s.p256dh, s.auth, ms.preview, l.category, l.kind, p.full_name, l.link
+  from latest l join public.member_settings ms on ms.member_id = l.recipient and ms.push
+  join public.push_subscriptions s on s.member_id = l.recipient
+  left join public.profiles p on p.member_id = l.actor
+$$;
+create function admin.push_message(recipient uuid) returns table (subscription uuid, endpoint text, p256dh text, auth text, preview text)
+language sql stable security definer set search_path = '' as $$
+  select s.id, s.endpoint, s.p256dh, s.auth, ms.preview from public.push_subscriptions s
+  join public.member_settings ms on ms.member_id = s.member_id and ms.push and ms.notify_messages
+  where s.member_id = recipient
+$$;
+create function admin.push_gone(subscription uuid) returns void
+language sql security definer set search_path = '' as $$ delete from public.push_subscriptions where id = subscription $$;
 
 -- Signing in, passwords and security records ------------------------------------------------------
 
@@ -653,14 +709,14 @@ revoke execute on function private.notify(uuid, text, text, uuid, uuid, text), p
   private.seat(uuid, uuid, uuid) from authenticated;
 revoke all on all tables in schema private from public, anon, authenticated;
 revoke all on public.announcements, public.feedback from anon, authenticated;
-grant select on public.announcements to authenticated;
+grant select (id, title, body, created_at) on public.announcements to authenticated;
 grant select (id, kind, body, rating, created_at), insert (kind, body, rating, answers, screenshots, screen, device, browser, version)
   on public.feedback to authenticated;
 revoke all on function public.note_activity(text), public.platform_settings(), public.onboarding_reached(text, text),
-  public.finish_onboarding(), public.mutual_connections(uuid), public.introductions(int), public.export_my_data(),
+  public.finish_onboarding(), public.mutual_connections(uuid), public.introductions(int), public.feed(text, timestamptz, int), public.export_my_data(),
   public.find_people(text, text, text, text, text, text, boolean, text, uuid) from public, anon;
 grant execute on function public.note_activity(text), public.platform_settings(), public.onboarding_reached(text, text),
-  public.finish_onboarding(), public.mutual_connections(uuid), public.introductions(int), public.export_my_data(),
+  public.finish_onboarding(), public.mutual_connections(uuid), public.introductions(int), public.feed(text, timestamptz, int), public.export_my_data(),
   public.find_people(text, text, text, text, text, text, boolean, text, uuid) to authenticated;
 
 -- Backups: the read-only login sees every table of the platform too. ----------------------------

@@ -1,10 +1,4 @@
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   public: {
@@ -12,6 +6,7 @@ export type Database = {
       announcements: {
         Row: {
           body: string;
+          by_email: boolean;
           cohort: string;
           created_at: string;
           created_by: string;
@@ -22,6 +17,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           body: string;
+          by_email?: boolean;
           cohort?: string;
           created_at?: string;
           created_by: string;
@@ -31,6 +27,7 @@ export type Database = {
         };
         Update: {
           body?: string;
+          by_email?: boolean;
           cohort?: string;
           created_at?: string;
           created_by?: string;
@@ -1585,25 +1582,14 @@ export type Database = {
         Returns: string;
       };
       block_member: { Args: { target: string }; Returns: undefined };
-      cancel_concierge_request: {
-        Args: { request: string };
-        Returns: undefined;
-      };
-      cancel_gathering: {
-        Args: { gathering: string; note?: string };
-        Returns: undefined;
-      };
-      concierge_reply: {
-        Args: { body: string; request: string };
-        Returns: undefined;
-      };
+      cancel_concierge_request: { Args: { request: string }; Returns: undefined };
+      cancel_gathering: { Args: { gathering: string; note?: string }; Returns: undefined };
+      concierge_reply: { Args: { body: string; request: string }; Returns: undefined };
       decline_gathering: { Args: { gathering: string }; Returns: undefined };
       delete_message: { Args: { message: string }; Returns: undefined };
-      edit_message: {
-        Args: { body: string; message: string };
-        Returns: undefined;
-      };
+      edit_message: { Args: { body: string; message: string }; Returns: undefined };
       export_my_data: { Args: Record<PropertyKey, never>; Returns: Json };
+      feed: { Args: { before?: string; most?: number; scope?: string }; Returns: string[] };
       find_people: {
         Args: {
           after_id?: string;
@@ -1621,10 +1607,7 @@ export type Database = {
           mutual: number;
         }[];
       };
-      finish_onboarding: {
-        Args: Record<PropertyKey, never>;
-        Returns: undefined;
-      };
+      finish_onboarding: { Args: Record<PropertyKey, never>; Returns: undefined };
       gathering_places: { Args: { gathering: string }; Returns: number };
       handle_available: { Args: { candidate: string }; Returns: string };
       inbox: {
@@ -1654,14 +1637,8 @@ export type Database = {
           shared_interests: string[];
         }[];
       };
-      invite_to_gathering: {
-        Args: { gathering: string; guests: string[] };
-        Returns: number;
-      };
-      join_gathering: {
-        Args: { gathering: string; note?: string };
-        Returns: string;
-      };
+      invite_to_gathering: { Args: { gathering: string; guests: string[] }; Returns: number };
+      join_gathering: { Args: { gathering: string; note?: string }; Returns: string };
       mark_read: { Args: { conversation: string }; Returns: undefined };
       mutual_connections: { Args: { other: string }; Returns: string[] };
       my_blocks: {
@@ -1674,43 +1651,20 @@ export type Database = {
         }[];
       };
       note_activity: { Args: { what?: string }; Returns: undefined };
-      onboarding_reached: {
-        Args: { done: string; next: string };
-        Returns: undefined;
-      };
+      onboarding_reached: { Args: { done: string; next: string }; Returns: undefined };
       platform_settings: { Args: Record<PropertyKey, never>; Returns: Json };
       remove_connection: { Args: { other: string }; Returns: undefined };
-      remove_guest: {
-        Args: { gathering: string; guest: string };
-        Returns: undefined;
-      };
+      remove_guest: { Args: { gathering: string; guest: string }; Returns: undefined };
       report: {
         Args: { kind: string; note?: string; reason: string; target: string };
         Returns: string;
       };
-      request_connection: {
-        Args: { message?: string; target: string };
-        Returns: string;
-      };
-      respond_connection: {
-        Args: { accept: boolean; requester_id: string };
-        Returns: string;
-      };
-      respond_proposal: {
-        Args: { accept: boolean; proposal: string };
-        Returns: string;
-      };
-      respond_request: {
-        Args: { accept: boolean; conversation: string };
-        Returns: undefined;
-      };
+      request_connection: { Args: { message?: string; target: string }; Returns: string };
+      respond_connection: { Args: { accept: boolean; requester_id: string }; Returns: string };
+      respond_proposal: { Args: { accept: boolean; proposal: string }; Returns: string };
+      respond_request: { Args: { accept: boolean; conversation: string }; Returns: undefined };
       send_message: {
-        Args: {
-          body: string;
-          client: string;
-          conversation: string;
-          media?: string;
-        };
+        Args: { body: string; client: string; conversation: string; media?: string };
         Returns: {
           body: string;
           client_id: string;
@@ -1747,10 +1701,7 @@ export type Database = {
 
 type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
 
-type DefaultSchema = DatabaseWithoutInternals[Extract<
-  keyof Database,
-  "public"
->];
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">];
 
 export type Tables<
   DefaultSchemaTableNameOrOptions extends
@@ -1762,19 +1713,15 @@ export type Tables<
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
     : never) = never,
-> = DefaultSchemaTableNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals;
-}
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
       DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
       Row: infer R;
     }
     ? R
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])
-    ? (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
         Row: infer R;
       }
       ? R
@@ -1789,9 +1736,7 @@ export type TablesInsert<
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
     : never) = never,
-> = DefaultSchemaTableNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals;
-}
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Insert: infer I;
     }
@@ -1813,9 +1758,7 @@ export type TablesUpdate<
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
     : never) = never,
-> = DefaultSchemaTableNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals;
-}
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Update: infer U;
     }
@@ -1837,9 +1780,7 @@ export type Enums<
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
     : never) = never,
-> = DefaultSchemaEnumNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals;
-}
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
   : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
     ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
@@ -1847,16 +1788,13 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    | keyof DefaultSchema["CompositeTypes"]
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
     : never) = never,
-> = PublicCompositeTypeNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals;
-}
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
     ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]

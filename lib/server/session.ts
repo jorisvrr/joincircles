@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { environment } from "./config";
 import { identity, type Identity } from "./auth";
-import { isReviewer } from "./review";
+import { accessOf } from "./review";
 
 /** Signed out after half an hour without activity, and after an hour in any case. */
 export const IDLE = 30 * 60;
@@ -36,9 +36,10 @@ export type Stage = "password" | "enroll" | "code" | "ready";
 export function stage(user: Identity): Stage {
   return !user.factor ? "enroll" : user.verified ? "ready" : "code";
 }
-/** The reviewer behind a token: a live Supabase session whose user is on the allowlist now. */
-export async function reviewer(token: string | undefined) {
+/** Who is behind a token and what they may do: a live Supabase session, and the database's lists now. */
+export async function whoIs(token: string | undefined) {
   if (!token) return;
   const user = await identity(token);
-  if (user && (await isReviewer(user.id))) return user;
+  const access = user && (await accessOf(user.id));
+  return access ? { user, access } : undefined;
 }

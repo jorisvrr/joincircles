@@ -1,13 +1,14 @@
 import "server-only";
 import type { Tables } from "../database.types";
+import { communityName } from "../platform";
 import type { Viewer } from "./viewer";
 
 export type Person = Tables<"people">;
 export const personFields =
-  "id, number, designation, joined_at, handle, full_name, preferred_name, pronouns, headline, company, industry, city, country, bio, avatar_path, relation, currently, communities, interests, open_to, links, shows_gatherings";
+  "id, number, designation, joined_at, handle, full_name, first_name, preferred_name, pronouns, headline, company, industry, city, region, country, country_code, specialties, bio, avatar_path, relation, currently, communities, interests, open_to, looking_for, links, shows_gatherings";
 
 /** Short-lived signed URLs for private photos, checked against Storage's policies as the member. */
-export async function signed(v: Viewer, bucket: "avatars" | "media", paths: (string | null | undefined)[]) {
+export async function signed(v: Viewer, bucket: "avatars" | "media" | "chat", paths: (string | null | undefined)[]) {
   const unique = [...new Set(paths.filter((p): p is string => !!p))];
   if (!unique.length) return new Map<string, string>();
   const { data } = await v.supabase.storage.from(bucket).createSignedUrls(unique, 3600);
@@ -42,4 +43,15 @@ export function ago(iso: string, now = Date.now()) {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
   return day.format(new Date(iso));
+}
+
+/** What two members really have in common, in words. Never a score. */
+export function common(x: { mutual?: number; communities?: string[]; interests?: string[]; city?: string | false | null }) {
+  const [first, second] = (x.interests ?? []).map((i) => i.toLowerCase());
+  return [
+    x.mutual ? `${x.mutual} mutual connection${x.mutual > 1 ? "s" : ""}` : null,
+    ...(x.communities ?? []).slice(0, 2).map((c) => "You're both in " + communityName[c]),
+    first ? "You both like " + first + (second ? " and " + second : "") : null,
+    x.city ? "Also in " + x.city : null,
+  ].filter((line): line is string => !!line);
 }
