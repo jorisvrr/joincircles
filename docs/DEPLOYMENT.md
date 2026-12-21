@@ -101,7 +101,7 @@ npx vercel env ls
 - [ ] Vercel plan decision made (Hobby is non-commercial)
 - [ ] Landing, /apply (closed), /privacy (holding) checked on iPhone Safari and inside Instagram
 - [ ] Privacy notice details confirmed and the notice reviewed
-- [ ] Supabase project created in Frankfurt, signups off, migrations run, label `production`
+- [ ] Supabase project created in London (as named in the privacy notice), signups off, migrations run, label `production`
 - [ ] Reviewer accounts created and allow-listed; an unlisted account is refused
 - [ ] Production variables set (Production scope only), redeployed, review room sign-in works with a one-time code; /admin is “not found”
 - [ ] Backup routine and the Supabase pause risk understood

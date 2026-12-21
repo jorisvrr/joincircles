@@ -88,10 +88,10 @@ export default async function Privacy({
             Authorised reviewers read submissions, may visit links you provide
             and keep private notes and decisions. We log what reviewers do with
             applications for up to 12 months, without your answers. No automated
-            ranking or decision takes place. We rely on our legitimate interests in
-            consistent review, understanding referrals and preventing abuse. A
-            referrer’s name or code comes from the applicant. We use it only as
-            context for review.
+            ranking or decision takes place. We rely on our legitimate interests
+            in consistent review, understanding referrals and preventing abuse.
+            A referrer’s name or code comes from the applicant. We use it only
+            as context for review.
           </p>
           <p>
             We only send news with your separate consent. You can withdraw it at
@@ -109,20 +109,22 @@ export default async function Privacy({
           </p>
           <p>
             Vercel hosts the site and Supabase provides the database and
-            administrator authentication. We plan to use EU regions. Resend, a
-            company in the United States, delivers one confirmation to your
-            email address and an alert to us with your name, role, city and
-            country. Your answers are never emailed. For
-            processing outside the EEA we require an adequacy decision or
-            appropriate safeguards such as EU standard contractual clauses.
-            Contact us for details or a copy of the safeguards. Visiting
-            external links is subject to those sites’ policies.
+            administrator authentication. Applications are processed on servers
+            in Frankfurt, Germany, and stored in a database in London, United
+            Kingdom, which the European Commission recognises as providing
+            adequate data protection. Resend, a company in the United States,
+            delivers one confirmation to your email address and an alert to us
+            with your name, role, city and country. Your answers are never
+            emailed. For processing outside the EEA we require an adequacy
+            decision or appropriate safeguards such as EU standard contractual
+            clauses. Contact us for details or a copy of the safeguards.
+            Visiting external links is subject to those sites’ policies.
           </p>
           <p>
             We plan to delete applications, notes and preferences within 12
             months of submission, or sooner if no longer necessary. Encrypted
-            backup copies expire within a further 30 days. If you’re accepted, we
-            use your application to prepare your member account, such as your
+            backup copies expire within a further 30 days. If you’re accepted,
+            we use your application to prepare your member account, such as your
             name, place, work and links, so you don’t have to enter it again.
             You choose what other members can see. What becomes part of your
             account is then kept for your membership.

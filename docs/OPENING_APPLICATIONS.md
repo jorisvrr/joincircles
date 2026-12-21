@@ -32,7 +32,7 @@ Have a password manager open. You will create several secrets. Never send them t
 ## Part 1 · Create the Supabase project
 
 1. Go to [supabase.com/dashboard](https://supabase.com/dashboard), sign in and choose **New project**.
-2. Name `circles`, region **Central EU (Frankfurt)**. Generate a database password and save it in your password manager as *Supabase database (owner)*. Wait until the project is ready.
+2. Name `circles`, region **West Europe (London)**. The privacy notice names this location; it can't be changed afterwards, so choose another one only together with the notice. Generate a database password and save it in your password manager as *Supabase database (owner)*. Wait until the project is ready.
 3. **Authentication → Sign In / Providers:** turn **off** “Allow new users to sign up”. Leave Email on, and anonymous sign-ins off. In the Email settings, set the minimum password length to 12 or more.
 4. **Authentication → Multi-Factor:** check that the authenticator app (TOTP) is enabled. It normally is, on every plan.
 5. **Database → Settings → SSL Configuration:** turn **on** “Enforce SSL on incoming connections”. Then press **Download certificate** and keep the file for part 5.
@@ -101,13 +101,13 @@ Repeat for each person who may review. A login that isn't in this list is refuse
 1. Press **Connect** at the top of the project and open **Transaction pooler**. Copy the URI. It looks like this:
 
    ```text
-   postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-0-eu-central-1.pooler.supabase.com:6543/postgres
+   postgresql://postgres.abcdefgh:[YOUR-PASSWORD]@aws-1-eu-west-2.pooler.supabase.com:6543/postgres
    ```
 
 2. Change two things: `postgres.` at the start of the user name becomes `circles_web.`, and `[YOUR-PASSWORD]` becomes the *website* password from part 2. Keep the rest exactly as Supabase shows it:
 
    ```text
-   postgresql://circles_web.abcdefgh:WEBSITE_PASSWORD@aws-0-eu-central-1.pooler.supabase.com:6543/postgres
+   postgresql://circles_web.abcdefgh:WEBSITE_PASSWORD@aws-1-eu-west-2.pooler.supabase.com:6543/postgres
    ```
 
 ## Part 5 · Connect the website (Vercel)
