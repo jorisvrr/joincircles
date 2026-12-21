@@ -117,8 +117,9 @@ type Input = {
 };
 export const inputs: Partial<Record<Field, Input>> = {
   fullName: { label: "Full name", autoComplete: "name", max: 120 },
-  city: { label: "City", autoComplete: "address-level2", max: 100 },
-  country: { label: "Country", autoComplete: "country-name", max: 100 },
+  /* City and country have their own component, places.tsx. */
+  city: { label: "City", max: 100 },
+  country: { label: "Country", max: 100 },
   website: { label: "Website or portfolio", type: "url", placeholder: "https://", max: 500 },
   workNote: { label: "Or a few words", placeholder: "Private, or still in progress", max: 240 },
   instagram: { label: "Instagram", placeholder: "@yourhandle", max: 31 },
@@ -185,6 +186,8 @@ export const sections: { title: string; fields: Field[] }[] = [
 export const reviewLabels: Record<Field, string> = {
   fullName: "Name",
   city: "City",
+  region: "Region",
+  countryCode: "Country code",
   country: "Country",
   role: "Describes you",
   industries: "Worlds",

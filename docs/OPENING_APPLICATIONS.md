@@ -42,7 +42,7 @@ Have a password manager open. You will create several secrets. Never send them t
 
 1. Open **SQL Editor → New query**.
 2. Paste the whole of [202612170001_intake.sql](../supabase/migrations/202612170001_intake.sql) and press **Run**. It should say “Success. No rows returned”. If Supabase warns that the query changes or deletes things, confirm: the project is empty.
-3. Do the same with [202612170002_environment.sql](../supabase/migrations/202612170002_environment.sql). Then the same with [202612170003_review.sql](../supabase/migrations/202612170003_review.sql). And with [202612170004_operations.sql](../supabase/migrations/202612170004_operations.sql). Run these four files in this order, once each. If Supabase offers to “enable RLS”, choose to run without changes: the files already do that.
+3. Do the same with [202612170002_environment.sql](../supabase/migrations/202612170002_environment.sql). Then the same with [202612170003_review.sql](../supabase/migrations/202612170003_review.sql). And with [202612170004_operations.sql](../supabase/migrations/202612170004_operations.sql) and [202612170005_places.sql](../supabase/migrations/202612170005_places.sql). Run these five files in this order, once each. If Supabase offers to “enable RLS”, choose to run without changes: the files already do that.
 4. Make a password for the website's own database user. In a terminal:
 
    ```sh
@@ -76,7 +76,7 @@ Everything lives in a private area of the database called `intake`, which Supaba
 | `buckets` | Counters for the spam and sign-in limits. Scrambled addresses, valid for 15 minutes |
 | `deployment` | The single `production` mark |
 
-`applications` stores: full name, email (unique), WhatsApp, city, country, role, industries, current work, website, note about the work, Instagram, LinkedIn, other profile, travel, how they found Circles, referral, motivation, interests, contribution, comments, status, time received, form and privacy notice versions, the time they acknowledged the notice, and whether they want news by email.
+`applications` stores: full name, email (unique), WhatsApp, city, region, country and its code, role, industries, current work, website, note about the work, Instagram, LinkedIn, other profile, travel, how they found Circles, referral, motivation, interests, contribution, comments, status, time received, form and privacy notice versions, the time they acknowledged the notice, and whether they want news by email.
 
 | Who | May do |
 | --- | --- |
