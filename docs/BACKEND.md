@@ -26,6 +26,8 @@ Only an acknowledged current version can reach intake.receive. The application s
 
 ## Email
 
+The words and the design are described in [Emails](EMAILS.md); this is about sending.
+
 After a successful insert the server sends two emails through [Resend](https://resend.com/docs/api-reference/emails/send-email) over HTTPS: a confirmation to the applicant and an alert to `NOTIFY_EMAIL`. It happens after the response, so a mail failure never costs an application. A database claim plus the provider’s idempotency key prevent duplicates. Failed or interrupted emails are retried by the schedule, up to six attempts within a week. The applicant’s address is unverified, so that email contains nothing they typed except a first name made only of letters; anything else becomes “Thank you.” The alert has name, role and place, not the answers, the contact details or the room’s address. Without `RESEND_API_KEY`, `MAIL_FROM` and `NOTIFY_EMAIL` nothing is sent.
 
 An approval claims its acceptance email in the transaction that saves the decision, and sends it after the commit. So a decision that isn’t saved sends nothing, and a crash in between leaves a claim that the schedule finishes. The claim requires the status to be Approved at that moment, and one row per application and kind means a second approval sends nothing. A reviewer’s **Send again** goes through `intake.repeat_email`, which needs a bound reviewer, allows one a minute and is logged. After a failure the repeat keeps the same idempotency key, in case the first one did go out.

@@ -36,14 +36,14 @@ const config: NextConfig = {
           },
         ],
       },
-      {
-        /* The logo in our emails: mail apps load it from their own pages. */
-        source: "/email-orbit.png",
+      /* The logo in our emails: mail apps load it from their own pages. The first is in emails already sent. */
+      ...["/email-orbit.png", "/email/:path*"].map((source) => ({
+        source,
         headers: [
           { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
           { key: "Cache-Control", value: "public, max-age=604800" },
         ],
-      },
+      })),
       {
         /* The review room and the API never belong in a search index. */
         source: "/api/:path*",

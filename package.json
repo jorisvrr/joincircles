@@ -13,7 +13,8 @@
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "e2e": "node node_modules/@playwright/test/cli.js test",
     "try": "bash tests/try.sh",
-    "backup": "node scripts/backup.mjs"
+    "backup": "node scripts/backup.mjs",
+    "email": "node --import tsx scripts/email.mts"
   },
   "dependencies": {
     "@vercel/blob": "3.0.0",
