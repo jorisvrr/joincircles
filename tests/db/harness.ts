@@ -50,11 +50,13 @@ async function seed(tx: Tx) {
       await tx`insert into public.members (id, number, status, designation) values (${ids[key]}, 1, ${status}, 'founder')`;
     else
       await tx`insert into public.members (id, status) values (${ids[key]}, ${status})`;
-    await tx`insert into public.profiles (member_id, full_name, handle, communities, currently)
-      values (${ids[key]}, ${name}, ${handle || null}, ${key === "alice" || key === "bob" ? ["founders"] : ["artists"]}, ${"Working on " + name})`;
+    await tx`insert into public.profiles (member_id, first_name, last_name, handle, communities, currently)
+      values (${ids[key]}, ${name.split(" ")[0]}, ${name.split(" ")[1]}, ${handle || null}, ${key === "alice" || key === "bob" ? ["founders"] : ["artists"]}, ${"Working on " + name})`;
     await tx`insert into public.member_settings (member_id) values (${ids[key]})`;
   }
   await tx`grant circles_web to postgres`;
+  // Closed at launch; one test below checks that.
+  await tx`update private.settings set value = 'true' where key = 'concierge'`;
 }
 
 /** Runs fn in a rolled-back transaction with the fixtures in place. */
