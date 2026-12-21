@@ -236,7 +236,7 @@ Every 15 minutes the website checks itself. Once a night it also makes an encryp
 | “Not sent” or “Couldn’t be sent” under **Emails to the applicant** | Vercel → **Logs**, search `mail.`. A 403 means the domain isn't verified yet or the key is wrong. Then press **Send now** |
 | “Email not delivered” in the list | The address refused the email, often because of a typing mistake. Look at the application for another way to reach them |
 | “Backups and checks are off” | It names the settings that are missing (part 8). Redeploy after adding them |
-| An alert that the backup isn’t working | Vercel → **Logs**, search `backup.failed`. Check `BACKUP_DATABASE_URL` and that the storage is still connected to the project. It is tried again by itself |
+| An alert that the backup isn’t working | Vercel → **Logs**, search `backup.failed`. What follows is the reason: `ENOTFOUND` means the wrong address: repeat step 3 with the **Transaction pooler**. A code such as `28P01` comes from the database login, “Vercel Blob” from the storage. Check `BACKUP_DATABASE_URL` and that the storage is still connected to the project. It is tried again by itself |
 | “We couldn't confirm receipt” on the form | The database refused or is paused. Check the `production` mark and the website password (part 2). The applicant's answers stay in their browser |
 
 ## Reviewing applications

@@ -3,6 +3,7 @@ import { diagnose, type Vitals } from "../problems";
 import { backup } from "./backup";
 import { mailGaps, upkeepGaps } from "./config";
 import { db, reader } from "./database";
+import { reason } from "./reason";
 import { alert, mail, summary, type Kind, type Person } from "./mail";
 
 export async function vitals(): Promise<Vitals> {
@@ -16,13 +17,14 @@ async function due(task: "backup" | "retention" | "summary", after: Date, work: 
   const [row] = await db()`select intake.claim_task(${task},${after}) as mine`;
   if (!row.mine) return;
   let ok = false;
+  let why = "";
   try {
     ok = (await work()) !== false;
-  } catch {
-    /* The reason stays out of the log on purpose: it could quote what was being processed. */
+  } catch (error) {
+    why = " " + reason(error);
   }
   if (ok) await db()`select intake.finish_task(${task})`;
-  else console.error(task + ".failed");
+  else console.error(task + ".failed" + why);
 }
 /** The latest moment it was this hour (UTC), on any day or on a given weekday (1 is Monday). */
 export function latest(hour: number, weekday?: number, now = new Date()) {
@@ -78,8 +80,8 @@ export async function upkeep() {
   if (!upkeepGaps().length) await due("backup", latest(2), backup);
   try {
     if (process.env.BACKUP_DATABASE_URL) await resendUnsent();
-  } catch {
-    console.error("emails.retry_failed");
+  } catch (error) {
+    console.error("emails.retry_failed " + reason(error));
   }
   const now = await vitals();
   const found = diagnose(now);

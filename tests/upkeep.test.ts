@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { latest } from "../lib/server/upkeep";
+import { reason } from "../lib/server/reason";
 import { diagnose, inspect, type Vitals } from "../lib/problems";
 
 test("daily and weekly work is due from the right moment", () => {
@@ -26,4 +27,16 @@ test("problems are judged from the totals", () => {
   assert.deepEqual(backup(null, 1), []);
   assert.deepEqual(backup(null, 2), ["backup"]);
   assert.deepEqual(inspect({ ...fine, undelivered: 1, tasks: { ...fine.tasks, check: { done: ago(2), attempts: 0 } } }), ["checks", "undelivered"]);
+});
+test("a failure is logged by its code, never with what it was about", () => {
+  const coded = (message: string, code: string) => Object.assign(new Error(message), { code });
+  assert.equal(reason(coded("Failing row contains (river@example.invalid)", "23514")), "23514");
+  assert.equal(reason(coded('password authentication failed for user "x"', "28P01")), "28P01");
+  assert.equal(reason(new TypeError("fetch failed", { cause: coded("connect 10.0.0.1", "ECONNREFUSED") })), "ECONNREFUSED");
+  assert.equal(reason(new Error("Vercel Blob: Access denied, please provide a valid token for this resource.")), "Vercel Blob: Access denied, please provide a valid token for this resource.");
+  assert.equal(reason(new Error("backup.mismatch")), "backup.mismatch");
+  assert.equal(reason(new Error("river@example.invalid")), "unknown");
+  assert.equal(reason(new TypeError("Cannot read River Example")), "TypeError");
+  assert.equal(reason(coded("x", "river example")), "unknown");
+  assert.equal(reason("River"), "unknown");
 });

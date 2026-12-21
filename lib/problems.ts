@@ -26,7 +26,7 @@ export const problems = {
   },
   backup: {
     title: "The daily backup isn’t working",
-    text: "There has been no good backup for at least a day and a half. Check the Vercel logs for “backup.failed”.",
+    text: "There is no recent backup, although it was tried more than once. The Vercel logs say why, after “backup.failed”.",
   },
   retention: {
     title: "Old applications weren’t deleted",
