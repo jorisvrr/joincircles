@@ -79,16 +79,10 @@ test("approving sends one acceptance email, after the decision is saved", async 
   const [email, ...more] = await accepted();
   expect(more).toHaveLength(0);
   expect(email.to).toEqual(["river@example.invalid"]);
-  expect(email.text).toBe(`Hi River,
-
-We’re pleased to let you know that your application to Circles has been approved.
-
-You’ll receive access to the private network in early 2027, along with further details on how to get started.
-
-We look forward to welcoming you.
-
-Circles
-joincircles.vip`);
+  expect(email.text).toMatch(/^You’re in\.\n\nHi River,\n/);
+  expect(email.text).toContain("your application to Circles has been approved.");
+  expect(email.text).toContain("Your access opens: Early 2027");
+  expect(email.text).toContain("hello@example.invalid");
   expect(email.html).not.toContain(process.env.REVIEW_PATH);
 
   /* A note on an approved application, or approving again later, sends nothing. */
@@ -241,7 +235,7 @@ test("the schedule deletes after 12 months, makes a backup and reports, once", a
   const [weekly, ...more] = await sent("summary-");
   expect(more).toHaveLength(0);
   expect(weekly.to).toEqual(["founder@example.invalid"]);
-  expect(weekly.text).toContain("1 application will be deleted within the next month");
+  expect(weekly.text).toContain("Deleted within a month: 1, 12 months after arriving");
   expect(weekly.text).toContain("Everything is working.");
   expect(weekly.text).not.toMatch(/River|kept@/);
   expect(await sent("alert-")).toHaveLength(0);

@@ -630,7 +630,11 @@ test("brand links, metadata, robots, sitemap and not found", async ({
   expect(scripts.length).toBeGreaterThan(3);
   for (const path of ["/", "/apply", "/privacy", "/robots.txt", "/sitemap.xml", ...scripts])
     expect(await (await request.get(path)).text(), path).not.toContain(process.env.REVIEW_PATH);
-  expect((await request.get("/email-orbit.png")).headers()["cross-origin-resource-policy"]).toBe("cross-origin");
+  /* The pictures in emails already sent, and in new ones, may be shown by any mail app. */
+  for (const path of ["/email-orbit.png", "/email/circles-letter-1.gif", "/email/circles-invitation-1.gif"]) {
+    const picture = await request.get(path);
+    expect([picture.status(), picture.headers()["cross-origin-resource-policy"]], path).toEqual([200, "cross-origin"]);
+  }
   const missing = await page.goto("/no-such-page");
   expect(missing?.status()).toBe(404);
   await expect(

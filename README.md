@@ -54,6 +54,6 @@ Run in a fresh shell and close it afterwards. On Linux, add --with-deps to the P
 
 ## Handover
 
-[Final brief](docs/FINAL_BRIEF.md) · [Refinement report](docs/REFINEMENT_REPORT.md) · [Design](docs/DESIGN_SYSTEM.md) · [Database and security](docs/BACKEND.md) · [Opening applications](docs/OPENING_APPLICATIONS.md) · [Deployment and launch](docs/DEPLOYMENT.md) · [Operations and review room](docs/OPERATIONS.md)
+[Final brief](docs/FINAL_BRIEF.md) · [Refinement report](docs/REFINEMENT_REPORT.md) · [Design](docs/DESIGN_SYSTEM.md) · [Emails](docs/EMAILS.md) · [Database and security](docs/BACKEND.md) · [Opening applications](docs/OPENING_APPLICATIONS.md) · [Deployment and launch](docs/DEPLOYMENT.md) · [Operations and review room](docs/OPERATIONS.md)
 
 Merging into `main` deploys production on Vercel. Applications stay closed until the production database, privacy details and `INTAKE=live` are configured — see [Deployment](docs/DEPLOYMENT.md).
