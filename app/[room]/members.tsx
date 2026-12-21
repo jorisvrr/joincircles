@@ -6,7 +6,7 @@ import { memberStatuses, staffRoles } from "@/lib/review";
 import type { Invited } from "@/lib/server/staff";
 import { Banner, Cohort, Empty, Pager, Pill, Tabs, at, emailLabel, memberLabel, membership, on, stepLabel, useRunner } from "./kit";
 import { Code, Renew, codeState } from "./invitation";
-import { staffActions } from "./words";
+import { signins, staffActions } from "./words";
 
 type Row = {
   id: string;
@@ -257,7 +257,7 @@ function Member({
           {open.emails.length > 0 && (
             <section>
               <h2 className="eyebrow">Emails</h2>
-              <ul className="timeline">
+              <ul className="trail">
                 {open.emails.map((e, i) => (
                   <li key={i}>
                     <strong>{mailLabel[e.kind] ?? e.kind}</strong>
@@ -282,7 +282,7 @@ function Member({
           >
             <h2>Group</h2>
             <Cohort value={m.cohort} />
-            <label className="tick">
+            <label className="option">
               <input type="checkbox" name="test" defaultChecked={m.is_test} />
               <span>
                 Test account
@@ -368,7 +368,7 @@ function Member({
               <ol>
                 {open.history.map((h, n) => (
                   <li key={n}>
-                    <strong>{staffActions[h.action] ?? h.action}</strong>
+                    <strong>{staffActions[h.action] ?? signins[h.action] ?? h.action}</strong>
                     <span className="muted">{at(h.created_at)}</span>
                     {h.note && <p>{h.note}</p>}
                   </li>

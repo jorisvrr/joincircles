@@ -203,8 +203,8 @@ export function readLinks(form: FormData): { error: string } | { links: { kind: 
   for (const kind of Object.keys(linkKinds) as (keyof typeof linkKinds)[]) {
     const raw = String(form.get("link_" + kind) ?? "").trim();
     if (!raw) continue;
-    /* Most people know their Instagram as a name, not an address. */
-    const name = kind === "instagram" && /^@?[a-z0-9._]{1,30}$/i.test(raw) && !/\.[a-z]{2,}$/i.test(raw);
+    /* Most people know their Instagram as a name, not an address. Names may contain periods. */
+    const name = kind === "instagram" && /^@?[a-z0-9._]{1,30}$/i.test(raw) && !/instagram\.com$/i.test(raw);
     const checked = checkLink(kind, name ? "https://instagram.com/" + raw.replace(/^@/, "") : raw);
     if (checked.error) return { error: `${linkKinds[kind]}: ${checked.error}` };
     links.push({ kind, url: checked.url! });

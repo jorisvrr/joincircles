@@ -164,7 +164,7 @@ function Review({
           {(Object.keys(outcomes) as Save["access"][])
             .filter((id) => id !== "now" || staff)
             .map((id) => (
-              <label className="tick" key={id}>
+              <label className="option" key={id}>
                 <input type="radio" name="access" value={id} checked={access === id} onChange={() => setAccess(id)} />
                 <span>
                   {outcomes[id][0]}

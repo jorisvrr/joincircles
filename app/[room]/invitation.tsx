@@ -105,7 +105,7 @@ export function Invitation({ app, made: first }: { app: string; made?: Invited }
         <Banner message={message} />
         <p className="muted">Approved, without access yet. Inviting makes an account they open themselves with a code.</p>
         <Cohort />
-        <label className="tick">
+        <label className="option">
           <input type="checkbox" name="send" defaultChecked />
           <span>Email the invitation</span>
         </label>
@@ -166,7 +166,7 @@ export function Renew({
     if (made) await changed(made);
   };
   return (
-    <div className="actions">
+    <div className="buttons">
       <button type="button" className="button button-secondary small" disabled={busy} onClick={() => renew(true)}>
         Email a new code
       </button>

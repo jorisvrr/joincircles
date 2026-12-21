@@ -125,7 +125,7 @@ export function Community() {
                   }}
                 >
                   <input name="note" maxLength={1000} placeholder="Note for the record" aria-label="Note for the record" />
-                  <div className="actions">
+                  <div className="buttons">
                     {r.status === "open" && (
                       <button className="button button-secondary small" value="reviewing" disabled={busy}>Reviewing</button>
                     )}

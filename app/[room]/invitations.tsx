@@ -137,7 +137,7 @@ export function Invitations({ openMember }: { openMember: (id: string) => void }
                 <fieldset className="choose" disabled={busy}>
                   <legend className="sr-only">Who to invite</legend>
                   {data.approved.map((a) => (
-                    <label className="tick" key={a.id}>
+                    <label className="option" key={a.id}>
                       <input type="checkbox" name="app" value={a.id} />
                       <span>
                         {a.name}
@@ -147,7 +147,7 @@ export function Invitations({ openMember }: { openMember: (id: string) => void }
                   ))}
                 </fieldset>
                 <Cohort list={data.cohorts} />
-                <label className="tick">
+                <label className="option">
                   <input type="checkbox" name="send" defaultChecked />
                   <span>Email the invitation</span>
                 </label>
@@ -194,7 +194,7 @@ export function Invitations({ openMember }: { openMember: (id: string) => void }
               <input name="email" type="email" maxLength={254} required autoComplete="off" autoCapitalize="none" spellCheck={false} />
             </label>
             <Cohort list={data?.cohorts} />
-            <label className="tick">
+            <label className="option">
               <input type="checkbox" name="send" defaultChecked />
               <span>Email the invitation</span>
             </label>

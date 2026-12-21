@@ -12,7 +12,7 @@ import { answerConnection, block, connect, disconnect } from "@/lib/actions/memb
 import { communityName, linkKinds, openTo } from "@/lib/platform";
 
 export const metadata: Metadata = { title: "Profile" };
-const since = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+const since = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Europe/Amsterdam" });
 
 export default async function Profile({ params }: { params: Promise<{ handle: string }> }) {
   const handle = decodeURIComponent((await params).handle).replace(/^@/, "").toLowerCase();

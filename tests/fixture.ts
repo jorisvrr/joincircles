@@ -20,28 +20,28 @@ export function fixture(sql: string) {
 /** A quoted SQL string literal for fabricated test values. */
 export const lit = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 
-/** The newest link Supabase Auth emailed to this address, from the local Mailpit inbox. */
-export async function emailedLink(to: string, after: number) {
-  const mailpit = "http://127.0.0.1:54324";
+export type Sent = { to: string[]; subject: string; html: string; text: string };
+/** Emails the site handed to the stand-in for the mail provider, to one address, newest first. */
+export async function mailTo(to: string): Promise<Sent[]> {
+  const all: Sent[] = await fetch("http://127.0.0.1:3382/emails").then((r) => r.json());
+  return all.filter((e) => e.to.includes(to)).reverse();
+}
+/** The newest email whose subject fits, waiting a little for it. */
+export async function email(to: string, subject: RegExp) {
   for (let attempt = 0; attempt < 40; attempt++) {
-    const search = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`).then((r) => r.json());
-    const latest = (search.messages ?? []).find((m: { Created: string }) => new Date(m.Created).getTime() >= after - 2000);
-    if (latest) {
-      const message = await fetch(`${mailpit}/api/v1/message/${latest.ID}`).then((r) => r.json());
-      const link = String(message.HTML ?? message.Text).match(/href="([^"]+\/auth\/v1\/verify[^"]+)"/)?.[1];
-      if (link) return link.replaceAll("&amp;", "&");
-    }
+    const found = (await mailTo(to)).find((e) => subject.test(e.subject));
+    if (found) return found;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw Error("No email arrived for " + to);
+  throw Error("No such email arrived for " + to);
 }
 
 /** A fabricated application, stored the way the intake stores one. */
 export function application(name: string, email: string) {
-  return fixture(`insert into intake.applications (request_id, fingerprint, "fullName", email, whatsapp, city, country, role,
+  return fixture(`insert into intake.applications (request_id, fingerprint, "fullName", email, whatsapp, city, country, "countryCode", role,
     industries, projects, website, "workNote", instagram, linkedin, social, travel, source, referral, motivation, benefits,
     contribution, comments, form_version, notice_version)
-    values (gen_random_uuid(), repeat('a', 64), ${lit(name)}, ${lit(email)}, '', 'Amsterdam', 'Netherlands', 'Artist',
+    values (gen_random_uuid(), repeat('a', 64), ${lit(name)}, ${lit(email)}, '', 'Amsterdam', 'Netherlands', 'NL', 'Artist',
     '{Design}', 'Fabricated for a local test', '', '', '', '', '', 'Occasionally', 'Instagram', '', 'Fabricated',
     '{Private gatherings}', 'Fabricated', '', 1, '2026-12-17') returning id`).split("\n")[0];
 }

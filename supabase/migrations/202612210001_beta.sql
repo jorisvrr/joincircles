@@ -684,6 +684,26 @@ begin
     and m.invited_at < now() - interval '90 days';
 end $$;
 
+-- A request that has been answered no longer asks for anything: its notification counts as read.
+create function private.request_answered() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'connections' then
+    update public.notifications set read_at = now()
+      where recipient = old.addressee and actor = old.requester and kind = 'connection.request' and read_at is null;
+  else
+    update public.notifications set read_at = now()
+      where recipient = old.member_id and subject_id = old.conversation_id and kind = 'message.request' and read_at is null;
+  end if;
+  return null;
+end $$;
+create trigger request_answered after update of status on public.connections
+  for each row when (old.status = 'pending' and new.status <> 'pending') execute function private.request_answered();
+create trigger request_withdrawn after delete on public.connections
+  for each row when (old.status = 'pending') execute function private.request_answered();
+create trigger request_answered after update of state on public.conversation_members
+  for each row when (old.state = 'request_in' and new.state <> 'request_in') execute function private.request_answered();
+
 -- Totals for monitoring. Nothing about a person.
 create function admin.vitals() returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -706,7 +726,7 @@ revoke all on all functions in schema private from public, anon;
 grant execute on all functions in schema private to authenticated;
 -- These would let a member ask about somebody else, or write past the checks.
 revoke execute on function private.notify(uuid, text, text, uuid, uuid, text), private.mutuals(uuid, uuid),
-  private.seat(uuid, uuid, uuid) from authenticated;
+  private.seat(uuid, uuid, uuid), private.request_answered() from authenticated;
 revoke all on all tables in schema private from public, anon, authenticated;
 revoke all on public.announcements, public.feedback from anon, authenticated;
 grant select (id, title, body, created_at) on public.announcements to authenticated;

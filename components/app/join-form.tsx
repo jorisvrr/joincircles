@@ -11,8 +11,14 @@ import { normaliseCode, showCode } from "@/lib/access-code";
 function useFragment() {
   const [values, setValues] = useState<URLSearchParams | null>(null);
   useEffect(() => {
-    setValues(new URLSearchParams(location.hash.slice(1)));
-    if (location.hash) history.replaceState(null, "", location.pathname);
+    const read = () => {
+      setValues(new URLSearchParams(location.hash.slice(1)));
+      if (location.hash) history.replaceState(null, "", location.pathname);
+    };
+    read();
+    /* A link opened while this page is already there changes only that part, without loading anything. */
+    addEventListener("hashchange", read);
+    return () => removeEventListener("hashchange", read);
   }, []);
   return values;
 }

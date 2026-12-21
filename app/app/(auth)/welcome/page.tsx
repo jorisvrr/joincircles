@@ -41,7 +41,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const { data: settings } = step === "preferences" ? await v.supabase.from("member_settings").select("*").maybeSingle() : { data: null };
   return (
     <div className="wide-panel onboarding" key={step}>
-      <nav className="progress" aria-label="Setting up your profile">
+      <nav className="stepper" aria-label="Setting up your profile">
         {at > 0 ? (
           <a className="round" href={"/app/welcome?step=" + onboardingSteps[at - 1]} aria-label="Back">
             <Icon name="back" />

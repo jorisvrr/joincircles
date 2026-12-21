@@ -57,7 +57,7 @@ export default async function Conversation({ params }: { params: Promise<{ id: s
         </details>}
       </div>
       {mine.state === "request_in" && other ? (
-        <div className="card stack" style={{ marginTop: 24, textAlign: "center" }}>
+        <div className="card stack" style={{ marginTop: 24, textAlign: "center", justifyItems: "center" }}>
           <Avatar name={name} src={other.avatar} size={72} />
           <h1 className="title2">{name} would like to message you</h1>
           <p className="secondary" style={{ margin: 0 }}>

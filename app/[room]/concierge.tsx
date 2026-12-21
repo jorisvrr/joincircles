@@ -131,7 +131,7 @@ export function Concierge() {
             <section>
               <h2 className="eyebrow">Proposals</h2>
               {open.proposals.length ? (
-                <ol className="timeline">
+                <ol className="trail">
                   {open.proposals.map((p) => (
                     <li key={p.id}>
                       <strong>{p.title}</strong>

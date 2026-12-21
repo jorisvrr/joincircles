@@ -75,8 +75,8 @@ export function GatheringFields({ values = {} }: { values?: Values }) {
         </div>
         <small className="hint">Invite only stays hidden from everyone you don't invite.</small>
       </fieldset>
-      <fieldset className="field">
-        <legend>For “Your communities”, which ones</legend>
+      <fieldset className="field for-communities">
+        <legend>Which communities</legend>
         <div className="chips">
           {Object.entries(communityName).map(([slug, name]) => (
             <label className="chip" key={slug}>

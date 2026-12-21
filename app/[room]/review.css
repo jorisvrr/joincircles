@@ -781,6 +781,9 @@ button.record:active {
   display: grid;
   gap: var(--s3);
 }
+.tabs + .cards {
+  margin-top: var(--s4);
+}
 .cards .card {
   gap: var(--s2);
 }
@@ -801,7 +804,7 @@ button.record:active {
   display: grid;
   gap: 4px;
 }
-.admin .actions {
+.admin .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
@@ -812,21 +815,21 @@ button.record:active {
   gap: var(--s2);
   margin-top: var(--s2);
 }
-.timeline {
+.trail {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: var(--s4);
 }
-.timeline li {
+.trail li {
   display: grid;
   gap: 2px;
   justify-items: start;
   padding-left: var(--s4);
   border-left: 2px solid var(--border);
 }
-.timeline li p {
+.trail li p {
   margin-top: 4px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1221,6 +1224,7 @@ button.record:active {
 .made {
   display: grid;
   gap: var(--s2);
+  margin-top: var(--s4);
   margin-bottom: var(--s4);
 }
 .link-box dl {
@@ -1245,7 +1249,7 @@ button.record:active {
   user-select: all;
   -webkit-user-select: all;
 }
-.admin .actions .link + .link {
+.admin .buttons .link + .link {
   margin-left: var(--s2);
 }
 .admin .choose {
@@ -1253,7 +1257,7 @@ button.record:active {
   max-height: 320px;
   overflow-y: auto;
 }
-.admin .tick {
+.admin .option {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -1261,7 +1265,7 @@ button.record:active {
   padding: 10px 0;
   cursor: pointer;
 }
-.admin .tick input {
+.admin .option input {
   flex: none;
   width: 20px;
   height: 20px;
@@ -1271,11 +1275,11 @@ button.record:active {
   box-shadow: none;
   accent-color: var(--blue);
 }
-.admin .tick input:focus-visible {
+.admin .option input:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
-.admin .tick .muted {
+.admin .option .muted {
   display: block;
   font-size: var(--text-footnote);
 }
@@ -1443,6 +1447,8 @@ button.record:active {
   position: relative;
   display: flex;
   height: 140px;
+  /* The scale stands beside the columns, never behind them. */
+  margin-right: 32px;
   border-bottom: 1px solid var(--border);
   cursor: default;
   touch-action: pan-y;
@@ -1462,8 +1468,8 @@ button.record:active {
 }
 .plot .grid span {
   position: absolute;
-  right: 0;
-  bottom: 2px;
+  left: calc(100% + 8px);
+  bottom: -0.7em;
   color: var(--tertiary);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -1504,6 +1510,7 @@ button.record:active {
 .axis {
   display: flex;
   justify-content: space-between;
+  margin-right: 32px;
   padding-top: 6px;
   color: var(--tertiary);
   font-size: 0.75rem;

@@ -29,7 +29,7 @@ export default async function Install() {
         <h2 className="title3">Computer (Chrome, Edge, Safari)</h2>
         <p style={{ margin: 0 }}>Use Install in the address bar, or File › Add to Dock in Safari.</p>
       </section>
-      <p className="footnote">The installed app keeps no member information offline. Without a connection it shows a short offline page.</p>
+      <p className="list-foot">The installed app keeps no member information offline. Without a connection it shows a short offline page.</p>
     </div>
   );
 }

@@ -158,7 +158,7 @@ export function Platform() {
                     {a.by_email ? ` · emailed to ${a.emailed}` : ""}
                   </p>
                   {!a.withdrawn_at && (
-                    <div className="actions">
+                    <div className="buttons">
                       <button
                         className="link"
                         disabled={busy}
@@ -208,7 +208,7 @@ export function Platform() {
               <textarea name="body" rows={5} maxLength={4000} required />
             </label>
             <Cohort />
-            <label className="tick">
+            <label className="option">
               <input type="checkbox" name="email" />
               <span>
                 Also by email

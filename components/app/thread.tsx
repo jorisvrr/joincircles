@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { deleteMessage, editMessage, markRead, sendMessage } from "@/lib/actions/member";
 import { ReportButton } from "./interactive";
 import { useLive } from "./live";
@@ -21,9 +21,24 @@ export type Message = {
   status?: "sending" | "failed";
 };
 
-const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const fields = "id, sender, body, created_at, edited_at, deleted_at, client_id, media_path";
-const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+/** The reader's own time. The server doesn't know it, so the first drawing is in Circles' time. */
+function useClock() {
+  const timeZone = useSyncExternalStore(
+    () => () => {},
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => "Europe/Amsterdam",
+  );
+  return useMemo(
+    () => ({
+      time: new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }),
+      dayName: new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }),
+    }),
+    [timeZone],
+  );
+}
+/** Reading is noted when it can be: without a connection the next message or visit does it. */
+const seen = (conversation: string) => void markRead(conversation).catch(() => undefined);
 
 /**
  * One conversation, live. New messages arrive through Realtime (row-level security decides what
@@ -50,6 +65,7 @@ export function Thread({
   note?: string;
 }) {
   const live = useLive();
+  const { time, dayName } = useClock();
   const [messages, setMessages] = useState<Message[]>(initial);
   const [more, setMore] = useState(hasMore);
   const [readAt, setReadAt] = useState(otherReadAt);
@@ -95,13 +111,13 @@ export function Thread({
     if (!live) return;
     let query = live.client.from("messages").select(fields).eq("conversation_id", conversation).order("created_at").limit(100);
     if (latest.current) query = query.gt("created_at", latest.current);
-    const { data } = await query;
+    const { data } = await query; // Offline this resolves with an error, and the next connection tries again.
     for (const m of data ?? []) merge(m);
   }, [live, conversation, merge]);
 
   useEffect(() => {
     if (!live) return;
-    void markRead(conversation);
+    seen(conversation);
     live.clear("messages");
     const channel = live.client
       .channel("conversation:" + conversation)
@@ -109,7 +125,7 @@ export function Thread({
         const m = payload.new as Message;
         if (!m?.id) return;
         merge(m);
-        if (m.sender !== me && document.visibilityState === "visible") void markRead(conversation);
+        if (m.sender !== me && document.visibilityState === "visible") seen(conversation);
       })
       .on(
         "postgres_changes",
@@ -125,7 +141,7 @@ export function Thread({
     const visible = () => {
       if (document.visibilityState !== "visible") return;
       void catchUp();
-      void markRead(conversation);
+      seen(conversation);
     };
     document.addEventListener("visibilitychange", visible);
     return () => {
@@ -224,16 +240,16 @@ export function Thread({
                 </div>
               )}
               {m.status === "failed" ? (
-                <p className="msg-meta mine">
+                <div className="msg-meta mine">
                   Not sent.{" "}
                   <button className="btn plain small" onClick={() => send(m.body, m.media_path ? { path: m.media_path, preview: m.photo } : undefined, m.client_id)}>
                     Retry
                   </button>
-                </p>
+                </div>
               ) : m.status === "sending" ? (
-                <p className="msg-meta mine">Sending…</p>
+                <div className="msg-meta mine">Sending…</div>
               ) : mine && !m.deleted_at && editing !== m.id ? (
-                <p className="msg-meta mine">
+                <div className="msg-meta mine">
                   {time.format(new Date(m.created_at))}
                   {m.id === lastMine?.id && readAt && readAt >= m.created_at ? " · Read" : ""}
                   {" · "}
@@ -257,13 +273,13 @@ export function Thread({
                   >
                     Delete
                   </button>
-                </p>
+                </div>
               ) : !mine && !m.deleted_at ? (
-                <p className="msg-meta">
+                <div className="msg-meta">
                   {time.format(new Date(m.created_at))}
                   {" · "}
                   <ReportButton kind="message" target={m.id} subject={m.sender} className="btn plain small" />
-                </p>
+                </div>
               ) : null}
             </div>
           );
