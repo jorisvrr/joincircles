@@ -21,9 +21,11 @@ node tests/auth.mjs & auth=$!
 cat <<TEXT
 
   Application form   http://127.0.0.1:3381/apply
-  Review room        http://127.0.0.1:3381/admin
+  Review room        http://127.0.0.1:3381/$REVIEW_PATH
     Email            reviewer@example.invalid
     Password         $TEST_PASSWORD
+    Second step      choose "Can't scan it?" and add the key to your authenticator app
+  Emails             http://127.0.0.1:3382/emails (kept here, never sent)
 
   Use fictional details. Press Ctrl-C to stop and delete everything.
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const FORM = 1;
-export const NOTICE = "2026-12-17";
+export const NOTICE = "2026-12-21";
 export const statuses = [
   "Received",
   "Under review",

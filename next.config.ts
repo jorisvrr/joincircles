@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+/* Read at build time and kept in the server's own route table, never in anything a browser gets. */
+const room = /^[a-z0-9-]{12,64}$/.test(process.env.REVIEW_PATH ?? "")
+  ? process.env.REVIEW_PATH
+  : undefined;
 const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
@@ -33,10 +37,29 @@ const config: NextConfig = {
         ],
       },
       {
+        /* The logo in our emails: mail apps load it from their own pages. */
+        source: "/email-orbit.png",
+        headers: [
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          { key: "Cache-Control", value: "public, max-age=604800" },
+        ],
+      },
+      {
         /* The review room and the API never belong in a search index. */
-        source: "/:area(admin|api)/:path*",
+        source: "/api/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+      ...(room
+        ? [
+            {
+              source: "/" + room + "/:path*",
+              headers: [
+                { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+                { key: "Cache-Control", value: "private, no-store" },
+              ],
+            },
+          ]
+        : []),
       ...(process.env.VERCEL_ENV === "production"
         ? []
         : [

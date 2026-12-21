@@ -34,6 +34,11 @@ export const commands = z.discriminatedUnion("action", [
     password: z.string().min(1).max(512),
   }),
   z.strictObject({ action: z.literal("logout") }),
+  /* The second step of signing in: set up an authenticator app once, then a code every time. */
+  z.strictObject({ action: z.literal("enroll") }),
+  z.strictObject({ action: z.literal("verify"), code: z.string().regex(/^\d{6}$/) }),
+  z.strictObject({ action: z.literal("activity"), page: z.int().min(0).max(10000) }),
+  z.strictObject({ action: z.literal("resend"), id: z.uuid() }),
   z.strictObject({
     action: z.literal("list"),
     filters,
@@ -74,6 +79,7 @@ export type Application = Answers & {
 };
 export type Detail = {
   app: Application;
+  emails: { kind: "confirmation" | "notification"; state: string; updated_at: string }[];
   history: {
     id: string;
     reviewer: string;
@@ -91,6 +97,21 @@ export type Results = {
   counts: Partial<Record<(typeof statuses)[number], number>>;
   /** Settings that keep the application form closed, by name. Empty while it is open. */
   waiting: string[];
+  /** Settings the emails still need, by name. */
+  mail: string[];
+};
+export type Activity = {
+  items: {
+    id: string;
+    at: string;
+    actor: string | null;
+    action: string;
+    application_id: string | null;
+    detail: string;
+    name: string | null;
+  }[];
+  me: string;
+  more: boolean;
 };
 export const PAGE = 25;
 export const BATCH = 150;

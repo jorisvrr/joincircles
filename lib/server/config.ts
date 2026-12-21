@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 export function environment() {
   return process.env.VERCEL_ENV || "development";
@@ -43,7 +44,29 @@ export function blockers(): string[] {
   if (!z.email().safeParse(process.env.PRIVACY_EMAIL).success)
     missing.push("PRIVACY_EMAIL");
   if (process.env.PRIVACY_APPROVED !== "yes") missing.push("PRIVACY_APPROVED");
+  if (!room()) missing.push("REVIEW_PATH");
   if (process.env.INTAKE !== "live") missing.push("INTAKE");
+  return missing;
+}
+/** The private address of the review room. Without a valid one there is no review room at all. */
+function room() {
+  const path = process.env.REVIEW_PATH ?? "";
+  return /^[a-z0-9](?:[a-z0-9-]{10,62})[a-z0-9]$/.test(path) ? path : undefined;
+}
+/** Whether a first path segment is the review room. An extra precaution: access never depends on it. */
+export function isRoom(segment: string) {
+  const path = room();
+  const digest = (v: string) => createHash("sha256").update(v).digest();
+  return !!path && timingSafeEqual(digest(path), digest(segment));
+}
+/** Settings the emails still need, by name. The form can be open without them. */
+export function mailGaps(): string[] {
+  const missing: string[] = [];
+  if (!process.env.RESEND_API_KEY?.startsWith("re_")) missing.push("RESEND_API_KEY");
+  if (!/^[^<>\r\n]+ <[^\s<>@]+@[^\s<>@]+>$/.test(process.env.MAIL_FROM ?? ""))
+    missing.push("MAIL_FROM");
+  if (!z.email().safeParse(process.env.NOTIFY_EMAIL).success)
+    missing.push("NOTIFY_EMAIL");
   return missing;
 }
 export function intake() {
