@@ -81,7 +81,7 @@ The website checks itself every 15 minutes and emails `NOTIFY_EMAIL` when someth
 | Several applications were refused | Five or more with answers the form shouldn’t allow, since yesterday | Daily |
 | Emails aren’t going out | An email failed three times. It is retried for up to a week with growing pauses | Daily |
 | An email couldn’t be delivered | The applicant’s address refused it | Every hour |
-| The daily backup isn’t working | No good backup for a day and a half | Daily |
+| The daily backup isn’t working | No good backup for a day and a half, or none at all after two tries | Daily |
 | Old applications weren’t deleted | Something older than 12 months is still there | Daily |
 | Sign-in isn’t responding | Supabase’s login service failed two tries | Every 6 hours |
 
