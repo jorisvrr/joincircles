@@ -13,6 +13,7 @@ import {
   fields,
   sources,
   submission,
+  countryCode,
   display,
   type Field,
 } from "@/lib/application";
@@ -39,6 +40,7 @@ import {
   SharedOrbit,
 } from "./brand";
 import { blank, clearDraft, loadDraft, saveDraft, type Answers } from "./draft";
+import { PlaceFields } from "./places";
 import { site } from "@/lib/site";
 
 type Mode = "live" | "test" | "closed";
@@ -251,6 +253,13 @@ export function Wizard({
     }));
   }
 
+  function place(change: Partial<Answers>) {
+    setError("");
+    setInvalid(null);
+    request.current = "";
+    setAnswers((current) => ({ ...current, ...change }));
+  }
+
   const q: Question | undefined = questions[step];
   function forward() {
     if (!q) return;
@@ -262,6 +271,16 @@ export function Wizard({
         document.getElementById(key)?.focus();
         return;
       }
+    }
+    if (q.fields.includes("country") && !answers.countryCode) {
+      const code = countryCode(String(answers.country));
+      if (!code) {
+        setError("Choose a country from the list.");
+        setInvalid("country");
+        document.getElementById("country")?.focus();
+        return;
+      }
+      place({ countryCode: code });
     }
     keepTyping.current = !!document.activeElement?.matches("input.input");
     if (editing) {
@@ -646,6 +665,7 @@ export function Wizard({
                 invalid={invalid}
                 error={!!error}
                 change={change}
+                place={place}
               />
               {error && (
                 <p className="message inline" id="error" role="alert">
@@ -685,7 +705,9 @@ export function Wizard({
                               "v" + (display(answers[k]) ? "" : " empty")
                             }
                           >
-                            {display(answers[k]) || "Not added"}
+                            {(k === "city" && answers.region
+                              ? answers.city + ", " + answers.region
+                              : display(answers[k])) || "Not added"}
                           </span>
                           <Chevron />
                         </button>
@@ -821,12 +843,14 @@ function QuestionFields({
   invalid,
   error,
   change,
+  place,
 }: {
   q: Question;
   answers: Answers;
   invalid: Field | null;
   error: boolean;
   change: (key: Field, value: string | string[]) => void;
+  place: (change: Partial<Answers>) => void;
 }) {
   const first = q.fields[0];
   const textFields = q.fields.filter(
@@ -835,6 +859,22 @@ function QuestionFields({
       !(k === "referral" && answers.source !== sources[0]),
   );
   const single = textFields.length === 1 && !q.choices;
+  if (first === "city")
+    return (
+      <fieldset aria-labelledby="question" aria-describedby="hint">
+        <PlaceFields
+          value={{
+            city: String(answers.city),
+            region: String(answers.region),
+            country: String(answers.country),
+            countryCode: String(answers.countryCode),
+          }}
+          onChange={place}
+          invalid={error ? invalid : null}
+          describedBy="error"
+        />
+      </fieldset>
+    );
   return (
     <fieldset aria-labelledby="question" aria-describedby="hint">
       {q.choices && (

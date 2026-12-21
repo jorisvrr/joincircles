@@ -4,6 +4,10 @@ const dev = process.env.NODE_ENV === "development";
 const supabaseUrl = URL.parse(process.env.SUPABASE_URL ?? "");
 const supabase = supabaseUrl ? supabaseUrl.origin : "";
 const realtime = supabaseUrl ? supabaseUrl.origin.replace(/^http/, "ws") : "";
+/* Read at build time and kept in the server's own route table, never in anything a browser gets. */
+const room = /^[a-z0-9-]{12,64}$/.test(process.env.REVIEW_PATH ?? "")
+  ? process.env.REVIEW_PATH
+  : undefined;
 const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
@@ -47,6 +51,19 @@ const config: NextConfig = {
           },
         ],
       },
+      /* The logo in our emails: mail apps load it from their own pages. The first is in emails already sent. */
+      ...["/email-orbit.png", "/email/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          { key: "Cache-Control", value: "public, max-age=604800" },
+        ],
+      })),
+      {
+        /* City suggestions. New data gets a new folder, so these never change. */
+        source: "/places/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       {
         /* The service worker must always be fresh, and may control the whole origin. */
         source: "/sw.js",
@@ -57,9 +74,20 @@ const config: NextConfig = {
       },
       {
         /* The review room and the API never belong in a search index. */
-        source: "/:area(admin|api)/:path*",
+        source: "/api/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+      ...(room
+        ? [
+            {
+              source: "/" + room + "/:path*",
+              headers: [
+                { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+                { key: "Cache-Control", value: "private, no-store" },
+              ],
+            },
+          ]
+        : []),
       ...(process.env.VERCEL_ENV === "production"
         ? []
         : [

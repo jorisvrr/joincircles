@@ -46,6 +46,8 @@ function valid(saved: unknown, last: number): saved is Draft & { expires: number
 export function loadDraft(last: number): Draft | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+    /* A draft from before a field existed still counts; the new field starts empty. */
+    if (saved?.answers) saved.answers = { ...blank, ...saved.answers };
     if (valid(saved, last))
       return {
         answers: saved.answers,

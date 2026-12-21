@@ -12,11 +12,16 @@
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "e2e": "node node_modules/@playwright/test/cli.js test",
-    "test:db": "node --import tsx --test tests/db/*.test.ts"
+    "test:db": "node --import tsx --test tests/db/*.test.ts",
+    "try": "bash tests/try.sh",
+    "backup": "node scripts/backup.mjs",
+    "email": "node --import tsx scripts/email.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "@vercel/blob": "3.0.0",
+    "age-encryption": "0.3.1",
     "next": "^16.5.3",
     "postgres": "^4.3.0",
     "react": "^19.3.1",

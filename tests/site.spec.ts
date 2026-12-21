@@ -1,62 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { AxeBuilder } from "@axe-core/playwright";
 import postgres from "postgres";
 import { example } from "./example";
-import { execFileSync } from "node:child_process";
+import { totp } from "./totp.mjs";
+import { capture, check, code, emails, fixture, password, reset, room, secret, services } from "./shared";
 
-function fixture(sql: string) {
-  if (
-    process.env.DATA_ENV !== "development" ||
-    !process.env.DATABASE_URL?.includes("@127.0.0.1:") ||
-    !process.env.TEST_PASSWORD ||
-    !(
-      process.env.PGHOST === "127.0.0.1" ||
-      process.env.PGHOST?.startsWith("/private/tmp/circles-")
-    )
-  )
-    throw Error("Use a disposable local database");
-  return execFileSync(
-    "psql",
-    [
-      "-XAt",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-c",
-      "select 1 from intake.test_fixture limit 0",
-      "-c",
-      sql,
-    ],
-    { encoding: "utf8" },
-  ).trim();
-}
-const check = async (page: Page) => {
-  /* Entrances fade in; judge contrast once they have settled. */
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (a) =>
-          a.playState !== "running" ||
-          a.effect?.getComputedTiming().iterations === Infinity,
-      ),
-  );
-  const axe = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
-  expect(
-    axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
-  ).toEqual([]);
-};
-async function capture(page: Page, name: string) {
-  if (process.env.CAPTURE)
-    await page.screenshot({
-      path: "docs/screenshots/" + name + ".png",
-      fullPage: true,
-    });
-}
-test.beforeEach(() => {
-  fixture("truncate intake.buckets, intake.history, intake.applications");
-});
+test.beforeEach(reset);
 test("responsive landing, keyboard access and the handover", async ({
   page,
 }, info) => {
@@ -137,7 +85,8 @@ test("application, validation, recovery and private review", async ({
   await capture(page, info.project.name + "-greeting");
   await button("Continue");
   await page.locator("#city").fill("Delft");
-  await page.locator("#country").fill("Netherlands");
+  await page.getByRole("option", { name: "Delft, Netherlands" }).click();
+  await expect(page.locator("#country")).toHaveValue("Netherlands");
   /* Browser back returns to the previous question with its answer kept. */
   await page.goBack();
   await expect(page.locator("#fullName")).toHaveValue("River Example");
@@ -243,22 +192,46 @@ test("application, validation, recovery and private review", async ({
   await expect(page).toHaveURL(/\/$/);
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 
-  await page.goto("/admin");
-  await expect(page.getByText("Sign in")).toBeEnabled();
-  async function login(email: string) {
-    await page.locator("[name=email]").fill(email);
-    await page.locator("[name=password]").fill(process.env.TEST_PASSWORD!);
-    await button("Sign in");
+  /* Both emails go out once, and neither carries answers or the review room's address. */
+  const about = async () => (await emails()).filter((e) => !e.key.startsWith("alert-"));
+  await expect.poll(async () => (await about()).length).toBe(2);
+  /* The submission that failed above was reported to the founder, once and without any detail. */
+  const alerts = (await emails()).filter((e) => e.key.startsWith("alert-"));
+  expect(alerts.map((e) => [e.subject, e.to])).toEqual([["Circles needs attention", ["founder@example.invalid"]]]);
+  expect(alerts[0].text).toContain("An application couldn’t be stored");
+  expect(alerts[0].html + alerts[0].text).not.toMatch(/Rowan|river@/);
+  const [toApplicant, toFounder] = (await about()).sort((a) =>
+    a.to[0] === "river@example.invalid" ? -1 : 1,
+  );
+  expect(toApplicant.to).toEqual(["river@example.invalid"]);
+  expect(toApplicant.text).toContain("Thank you, Rowan.");
+  expect(toFounder.to).toEqual(["founder@example.invalid"]);
+  expect(toFounder.text).toContain("Rowan Example");
+  for (const sent of [toApplicant, toFounder]) {
+    expect(sent.html + sent.text).not.toContain(process.env.REVIEW_PATH);
+    expect(sent.html + sent.text).not.toContain("=1+1");
   }
-  await login("outsider@example.invalid");
-  await expect(alert).toHaveText("Access denied.");
-  await login("reviewer@example.invalid");
+
+  await page.goto(room);
+  await password(page, "outsider@example.invalid");
+  await expect(alert).toHaveText("Those details don’t give access.");
+  await password(page, "reviewer@example.invalid", "wrong password");
+  await expect(alert).toHaveText("Those details don’t give access.");
+  await password(page);
+  await expect(page.getByRole("heading", { name: "Set up a second step" })).toBeVisible();
+  const key = await secret(page);
+  await check(page);
+  await capture(page, info.project.name + "-authenticator");
+  await code(page, "000000");
+  await expect(alert).toHaveText("That code isn’t right. Use the newest one in your app.");
+  await code(page, totp(key));
   await expect(page.getByText("Rowan Example")).toBeVisible();
   await check(page);
   await capture(page, info.project.name + "-dashboard");
   const tab = (name: string) =>
     page.getByRole("group", { name: "Status" }).getByRole("button", { name });
   await expect(tab("Received 1")).toBeVisible();
+  await expect(page.getByText("The application form is open.")).toBeVisible();
   await page.getByLabel("Industry", { exact: true }).selectOption("Design");
   await page
     .getByLabel("Role", { exact: true })
@@ -280,6 +253,7 @@ test("application, validation, recovery and private review", async ({
   await expect(page.getByText("No matches")).toBeVisible();
   await button("Clear filters");
   await choose("Rowan Example");
+  await expect(page.getByText(/^Sent \d/)).toBeVisible();
   await check(page);
   await capture(page, info.project.name + "-detail");
   await page.getByLabel("Review status").selectOption("Waitlisted");
@@ -311,19 +285,53 @@ test("application, validation, recovery and private review", async ({
   await expect(page.getByText("Application deleted.")).toBeVisible();
   await expect(page.getByText("No applications yet")).toBeVisible();
   expect(fixture("select count(*) from intake.history")).toBe("0");
+  await button("Activity");
+  await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
+  for (const entry of [
+    "Deleted an application",
+    "Exported a CSV",
+    "Reviewed an application",
+    "Opened an application",
+    "Signed in",
+    "Authenticator added",
+    "Wrong one-time code",
+    "Sign-in refused",
+    "Access denied",
+  ])
+    await expect(page.locator(".activity li", { hasText: entry }).first()).toBeVisible();
+  /* The log keeps no names once an application is erased. */
+  await expect(page.locator(".activity")).not.toContainText("Rowan");
+  await check(page);
+  await capture(page, info.project.name + "-activity");
+  await page.locator(".activity").getByRole("button", { name: "Applications" }).click();
+  await expect(page.getByText("No applications yet")).toBeVisible();
   await button("Sign out");
-  await expect(page.getByText("Sign in")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
   await page.reload();
-  await expect(page.getByText("Sign in")).toBeEnabled();
+  /* The next sign-in asks for the code, not for a new authenticator. */
+  await password(page);
+  await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
+  await check(page);
+  await capture(page, info.project.name + "-code");
+  await code(page, totp(key));
+  await expect(page.getByText("No applications yet")).toBeVisible();
 });
 test("API replay, duplicate conflict, throttling and RLS", async ({
   request,
+  baseURL,
 }) => {
   const data = example();
-  const post = (body: unknown) =>
+  const post = (body: unknown, origin: string | undefined = baseURL) =>
     request
-      .post("/api/applications", { data: body as object })
+      .post("/api/applications", {
+        data: body as object,
+        headers: origin ? { Origin: origin } : {},
+      })
       .then((r) => r.status());
+  /* Only this site's own form may submit; refusals don't use up the visitor's attempts. */
+  expect(await post(data, "https://elsewhere.example")).toBe(403);
+  expect(await post(data, "")).toBe(403);
+  expect(fixture("select count(*) from intake.buckets")).toBe("0");
   expect(await post({ ...data, companyFax: "bot" })).toBe(400);
   expect(
     await post({
@@ -351,7 +359,7 @@ test("API replay, duplicate conflict, throttling and RLS", async ({
       sql`update intake.applications set status='Approved'`,
     ).rejects.toThrow();
     await expect(
-      sql`select intake.receive(${crypto.randomUUID()},repeat('0',64),${sql.json({ ...data.answers, role: "forbidden" })},1,'2026-12-17',false)`,
+      sql`select intake.receive(${crypto.randomUUID()},repeat('0',64),${sql.json({ ...data.answers, role: "forbidden" })},1,'2026-12-21',false)`,
     ).rejects.toThrow();
   } finally {
     await sql.end();
@@ -359,33 +367,214 @@ test("API replay, duplicate conflict, throttling and RLS", async ({
   await post(data);
   await post(data);
   expect(await post(data)).toBe(429);
-  expect(
-    (
-      await request.post("/api/admin", {
-        data: { action: "export", filters: {} },
-      })
-    ).status(),
-  ).toBe(403);
 });
 
-test("anonymous access and privacy", async ({ page }) => {
+test("privacy page", async ({ page }) => {
   await page.goto("/privacy");
   await check(page);
+});
+
+test("the review room refuses everyone but a verified reviewer", async ({
+  page,
+  request,
+  baseURL,
+}, info) => {
+  const data = example();
   expect(
-    await page.evaluate(
-      async () =>
-        (
-          await fetch("/api/admin", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "detail", id: crypto.randomUUID() }),
-          })
-        ).status,
-    ),
-  ).toBe(401);
-  await page.goto("/admin");
-  await expect(page.getByText("Sign in")).toBeEnabled();
+    (await request.post("/api/applications", { data, headers: { Origin: baseURL! } })).status(),
+  ).toBe(200);
+  const id = fixture("select id from intake.applications");
+  const version = "2026-12-21T00:00:00Z";
+  const filters = { search: "", location: "", industry: "", role: "", source: "", status: "" };
+  const everything = [
+    { action: "list", filters, page: 0 },
+    { action: "export", filters, batch: 0 },
+    { action: "detail", id },
+    { action: "activity", page: 0 },
+    { action: "resend", id, kind: "acceptance" },
+    { action: "review", id, version, status: "Approved", note: "" },
+    { action: "delete", id, version, confirm: "DELETE" },
+  ];
+  const headers = { Origin: baseURL!, "Sec-Fetch-Site": "same-origin" };
+  const cookie = (value: string) => ({ ...headers, Cookie: "circles-review=" + value });
+  const post = async (body: object, h: Record<string, string> = headers, path = room + "/api") => {
+    const res = await request.post(path, { data: body, headers: h });
+    return { status: res.status(), text: await res.text(), headers: res.headers() };
+  };
+  const refusesAll = async (h: Record<string, string>, status: number) => {
+    for (const command of everything) {
+      const res = await post(command, h);
+      expect([command.action, res.status]).toEqual([command.action, status]);
+      expect(res.text).not.toContain("example.invalid");
+    }
+  };
+
+  /* The old and any guessed address are ordinary missing pages, for the page and the API. */
+  for (const path of ["/admin", "/review", "/dashboard", room + "x", room.toUpperCase()]) {
+    expect((await request.get(path)).status(), path).toBe(404);
+    expect((await post(everything[0], headers, path + "/api")).status, path).toBe(404);
+  }
+  expect((await post(everything[0], headers, "/api/admin")).status).toBe(404);
+
+  /* Without a session the page is only a sign-in form: no data and no dashboard. */
+  const anonymous = await request.get(room);
+  expect(anonymous.status()).toBe(200);
+  expect(anonymous.headers()["x-robots-tag"]).toContain("noindex");
+  expect(anonymous.headers()["cache-control"]).toContain("no-store");
+  expect(await anonymous.text()).toMatch(/<meta name="robots" content="noindex/);
+  expect(await anonymous.text()).not.toContain("example.invalid");
+  await refusesAll(headers, 401);
+  await refusesAll(cookie("forged"), 401);
+  const unsigned = [{ alg: "none" }, { sub: "22222222-2222-4222-8222-222222222222", aal: "aal2", exp: 4e9 }]
+    .map((v) => Buffer.from(JSON.stringify(v)).toString("base64url"))
+    .join(".");
+  await refusesAll(cookie(unsigned + "."), 401);
+
+  /* Requests from anywhere but the room's own page. */
+  for (const h of [
+    {},
+    { Origin: "https://elsewhere.example", "Sec-Fetch-Site": "same-origin" },
+    { Origin: baseURL!, "Sec-Fetch-Site": "cross-site" },
+    { Origin: baseURL!, "Sec-Fetch-Site": "same-site" },
+  ] as Record<string, string>[])
+    await refusesAll(h, 403);
+  expect((await request.get(room + "/api")).status()).toBe(405);
+
+  /* A valid account that isn't a reviewer, and a wrong password, get the same answer. */
+  const login = (email: string, value = process.env.TEST_PASSWORD!) =>
+    post({ action: "login", email, password: value });
+  const outsider = await login("outsider@example.invalid");
+  const wrong = await login("reviewer@example.invalid", "wrong");
+  expect(outsider.status).toBe(401);
+  expect([wrong.status, wrong.text]).toEqual([outsider.status, outsider.text]);
+  expect(outsider.headers["set-cookie"]).toBeUndefined();
+
+  /* The password alone opens nothing. */
+  await page.goto(room);
+  await password(page);
+  const key = await secret(page);
+  const session = async () =>
+    (await page.context().cookies(baseURL + room)).find((c) => c.name === "circles-review")!;
+  const half = await session();
+  expect([half.httpOnly, half.sameSite, half.path]).toEqual([true, "Strict", room]);
+  expect(half.expires - Date.now() / 1000).toBeLessThanOrEqual(1801);
+  await refusesAll(cookie(half.value), 401);
+  expect(await (await request.get(room, { headers: { Cookie: "circles-review=" + half.value } })).text()).not.toContain("Clear filters");
+  expect(await page.context().cookies(baseURL + "/")).toHaveLength(0);
+
+  /* With the code, everything works; the unverified token still doesn't. */
+  await code(page, totp(key));
+  await expect(page.getByText(data.answers.fullName)).toBeVisible();
+  const full = await session();
+  expect((await post(everything[2], cookie(full.value))).status).toBe(200);
+  await refusesAll(cookie(half.value), 401);
+  expect((await post({ action: "enroll" }, cookie(full.value))).status).toBe(403);
+
+  /* Taken off the allowlist: refused at once, although the session is still valid at Supabase. */
+  const admin = "'22222222-2222-4222-8222-222222222222'";
+  fixture(`delete from intake.admins where user_id=${admin}`);
+  try {
+    expect((await post(everything[2], cookie(full.value))).status).toBe(401);
+  } finally {
+    fixture(`insert into intake.admins values (${admin})`);
+  }
+  /* That refusal also ended the session, so the copied cookie stays useless. */
+  await refusesAll(cookie(full.value), 401);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+
+  /* Signing out ends the session on the server too. */
+  await password(page);
+  await code(page, totp(key));
+  await expect(page.getByText(data.answers.fullName)).toBeVisible();
+  const copied = await session();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  await refusesAll(cookie(copied.value), 401);
+
+  /* Nothing above changed or removed the application. */
+  expect(fixture("select status from intake.applications")).toBe("Received");
+
+  /* Limits: one-time codes per person, then sign-ins per source. */
+  fixture("truncate intake.buckets");
+  await password(page);
+  await expect(page.getByLabel("One-time code")).toBeVisible();
+  const again = cookie((await session()).value);
+  for (let i = 0; i < 8; i++)
+    expect((await post({ action: "verify", code: "000000" }, again)).status).toBe(400);
+  expect((await post({ action: "verify", code: totp(key) }, again)).status).toBe(429);
+  await code(page, totp(key));
+  await expect(page.locator("[role=alert].banner")).toHaveText(/Too many attempts/);
   await check(page);
+  await capture(page, info.project.name + "-limited");
+  for (let i = 0; i < 7; i++) expect((await login("reviewer@example.invalid", "wrong")).status).toBe(401);
+  expect((await login("reviewer@example.invalid")).status).toBe(429);
+  expect((await login("reviewer@example.invalid")).status).toBe(429);
+  /* Blocked attempts are in the log, once per source instead of once per attempt. */
+  expect(fixture("select count(*) from intake.audit where action='signin.limited' and actor is null")).toBe("1");
+});
+
+test("the database protects itself", async ({ request, baseURL }) => {
+  expect(
+    (await request.post("/api/applications", { data: example(), headers: { Origin: baseURL! } })).status(),
+  ).toBe(200);
+  await expect.poll(() => fixture("select count(*) from intake.emails where state='sent'")).toBe("2");
+  const id = fixture("select id from intake.applications");
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const refused = (query: Promise<unknown>) => expect(query).rejects.toThrow(/permission denied|Forbidden|Unknown refusal/);
+  try {
+    /* The website's own database account sees nothing until a listed reviewer is bound to the transaction. */
+    for (const table of ["applications", "history", "emails", "audit"])
+      expect(await sql`select * from intake.${sql.unsafe(table)}`).toHaveLength(0);
+    await refused(sql`select intake.record('application.opened',${id},'')`);
+    await refused(sql`select intake.record_refusal('application.deleted',null,'')`);
+    await sql.begin(async (tx) => {
+      await tx`select set_config('circles.reviewer','33333333-3333-4333-8333-333333333333',true)`;
+      expect(await tx`select * from intake.applications`).toHaveLength(0);
+    });
+    /* Even a reviewer can't rewrite the log, add themselves to the allowlist or forge an entry. */
+    for (const query of [
+      "update intake.audit set action='x.y'",
+      "delete from intake.audit",
+      "truncate intake.audit",
+      "insert into intake.audit(action) values('session.started')",
+      "insert into intake.admins values(gen_random_uuid())",
+      "update intake.emails set state='failed'",
+      "insert into intake.applications default values",
+      "create table intake.x()",
+    ])
+      await refused(
+        sql.begin(async (tx) => {
+          await tx`select set_config('circles.reviewer','22222222-2222-4222-8222-222222222222',true)`;
+          expect(await tx`select 1 from intake.applications`).toHaveLength(1);
+          await tx.unsafe(query);
+        }),
+      );
+  } finally {
+    await sql.end();
+  }
+});
+
+test("a confirmation that fails can be sent again, and a repeat never sends twice", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const data = example();
+  data.answers.email = "bounce@example.invalid";
+  const submit = () => request.post("/api/applications", { data, headers: { Origin: baseURL! } });
+  expect((await submit()).status()).toBe(200);
+  await expect.poll(() => fixture("select string_agg(kind||' '||state,',' order by kind) from intake.emails")).toBe("confirmation failed,notification sent");
+  await page.goto(room);
+  await password(page);
+  await code(page, totp(await secret(page)));
+  await page.getByRole("button", { name: data.answers.fullName }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByText("Confirmation email sent.")).toBeVisible();
+  await expect(page.getByText(/^Sent \d/)).toBeVisible();
+  expect((await submit()).status()).toBe(200);
+  await page.waitForTimeout(500);
+  expect((await emails()).filter((e) => !e.refused)).toHaveLength(2);
 });
 
 test("brand links, metadata, robots, sitemap and not found", async ({
@@ -435,9 +624,18 @@ test("brand links, metadata, robots, sitemap and not found", async ({
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toContain("<loc>https://joincircles.vip</loc>");
   expect(sitemap).toContain("<loc>https://joincircles.vip/privacy</loc>");
-  expect(sitemap).not.toContain("admin");
-  const admin = await request.get("/admin");
-  expect(admin.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  /* The review room's address appears nowhere public: files, pages or scripts. */
+  const scripts = [
+    ...(await (await request.get("/")).text()).matchAll(/(?:src|href)="(\/_next\/[^"]+)"/g),
+  ].map((m) => m[1]);
+  expect(scripts.length).toBeGreaterThan(3);
+  for (const path of ["/", "/apply", "/privacy", "/robots.txt", "/sitemap.xml", ...scripts])
+    expect(await (await request.get(path)).text(), path).not.toContain(process.env.REVIEW_PATH);
+  /* The pictures in emails already sent, and in new ones, may be shown by any mail app. */
+  for (const path of ["/email-orbit.png", "/email/circles-letter-1.gif", "/email/circles-invitation-1.gif"]) {
+    const picture = await request.get(path);
+    expect([picture.status(), picture.headers()["cross-origin-resource-policy"]], path).toEqual([200, "cross-origin"]);
+  }
   const missing = await page.goto("/no-such-page");
   expect(missing?.status()).toBe(404);
   await expect(

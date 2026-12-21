@@ -1,49 +1,132 @@
 import "server-only";
+import type postgres from "postgres";
 import { db } from "./database";
 import type { Application, Command } from "../review";
 import { csv } from "../review";
-import { environment } from "./config";
-import { isStaffCommand, staff } from "./staff";
-export async function execute(actor: string, command: Command) {
-  return db().begin(async (sql) => {
-    await sql`select set_config('circles.reviewer',${actor},true), set_config('circles.actor',${actor},true)`;
-    const [access] =
-      await sql`select intake.reviewer() as reviewer, intake.matches_environment(${environment()}) as matches, admin.whoami() as role`;
-    if (!access.matches) return { status: 403 };
-    const reviewer = access.reviewer === actor;
-    // Platform commands check the staff role in the database; applications need a reviewer.
-    if (isStaffCommand(command)) return staff(sql, command);
-    if (command.action === "login")
-      return reviewer || access.role
-        ? { status: 200, data: { ok: true, reviewer, role: access.role ?? null } }
-        : { status: 403 };
-    if (!reviewer) return { status: 403 };
+import { blockers, environment, launch, mailGaps, upkeepGaps } from "./config";
+import { claim, deliver, type Outcome as Sent, type Person } from "./mail";
+import { inspect, type Vitals } from "../problems";
+
+type Transaction = postgres.TransactionSql;
+/** Adds to the audit log in the same transaction as the action, so neither happens without the other. */
+const record = (sql: Transaction, what: string, app: string | null, about = "") =>
+  sql`select intake.record(${what},${app},${about})`;
+/** Binds a verified user to this transaction, if the database's own allowlist agrees. */
+async function permitted(sql: Transaction, actor: string) {
+  await sql`select set_config('circles.reviewer',${actor},true)`;
+  const [access] =
+    await sql`select intake.reviewer() as reviewer, intake.matches_environment(${environment()}) as matches`;
+  return access.matches === true && access.reviewer === actor;
+}
+export async function isReviewer(actor: string) {
+  return db().begin((sql) => permitted(sql, actor));
+}
+/** Notes a completed sign-in. */
+export async function started(actor: string, first: boolean) {
+  await db().begin(async (sql) => {
+    if (!(await permitted(sql, actor))) throw new Error("Forbidden");
+    if (first) await record(sql, "authenticator.added", null);
+    await record(sql, "session.started", null);
+  });
+}
+const recipient = (sql: Transaction, id: string) =>
+  sql<(Person & { request_id: string })[]>`select request_id,"fullName",email,role,city,country from intake.applications where id=${id}`;
+
+/** Sends an applicant's email again, because a reviewer asked for it. */
+export async function resend(actor: string, id: string, kind: "confirmation" | "acceptance") {
+  if (mailGaps().length) return { status: 502 };
+  const found = await db().begin(async (sql) => {
+    if (!(await permitted(sql, actor))) return 403;
+    const [person] = await recipient(sql, id);
+    if (!person) return 404;
+    const [{ round }] = await sql`select intake.repeat_email(${id},${kind}) as round`;
+    if (!round) return 409;
+    await record(sql, "email.requested", id, kind === "acceptance" ? "Acceptance" : "Confirmation");
+    return { person, round: round as number };
+  });
+  if (typeof found === "number") return { status: found };
+  const outcome = await deliver(id, kind, found.round, found.person);
+  return { status: outcome === "sent" ? 200 : 502 };
+}
+
+type Data = Exclude<Command["action"], "login" | "logout" | "enroll" | "verify" | "resend">;
+/**
+ * Runs a command. An approval reserves its acceptance email in the same transaction; the email goes
+ * out only after that has been committed.
+ */
+export async function execute(actor: string, command: Extract<Command, { action: Data }>) {
+  const { accepted, ...result } = await transact(actor, command);
+  if (!accepted) return result;
+  const acceptance: Sent =
+    typeof accepted === "string"
+      ? accepted
+      : await deliver(accepted.id, "acceptance", accepted.round, accepted.person).catch(() => "failed" as const);
+  return { ...result, data: { acceptance } };
+}
+type Outcome = {
+  status: number;
+  data?: unknown;
+  file?: string;
+  /** After a new approval: the email to send now, or why there is none. */
+  accepted?: { id: string; round: number; person: Person } | "already" | "off";
+};
+async function transact(
+  actor: string,
+  command: Extract<Command, { action: Data }>,
+): Promise<Outcome> {
+  return db().begin(async (sql): Promise<Outcome> => {
+    if (!(await permitted(sql, actor))) return { status: 403 };
     switch (command.action) {
-      case "logout":
-        return { status: 200 };
+      case "activity": {
+        const rows =
+          await sql`select l.id::text,l.at,l.actor,l.action,l.application_id,l.detail,a."fullName" as name
+          from intake.audit l left join intake.applications a on a.id=l.application_id
+          order by l.id desc limit 51 offset ${command.page * 50}`;
+        return {
+          status: 200,
+          data: { items: rows.slice(0, 50), me: actor, more: rows.length > 50 },
+        };
+      }
       case "detail": {
         const [app] =
           await sql`select (to_jsonb(a)-'fingerprint'-'request_id') || jsonb_build_object('version',to_jsonb(updated_at)) as record from intake.applications a where id=${command.id}`;
         if (!app) return { status: 404 };
         const history =
           await sql`select * from intake.history where application_id=${command.id} order by created_at desc`;
-        return { status: 200, data: { app: app.record, history } };
+        const emails =
+          await sql`select kind,state,updated_at from intake.emails where application_id=${command.id}`;
+        await record(sql, "application.opened", command.id);
+        return { status: 200, data: { app: app.record, history, emails } };
       }
       case "review": {
+        const [before] = await sql`select status from intake.applications where id=${command.id}`;
         const [result] =
           await sql`select intake.review(${command.id},${command.version},${command.status},${command.note}) as ok`;
-        return { status: result.ok ? 200 : 409 };
+        if (result.ok)
+          await record(
+            sql,
+            "application.reviewed",
+            command.id,
+            "Status " + command.status + (command.note ? ", with a note" : ""),
+          );
+        if (!result.ok) return { status: 409 };
+        if (command.status !== "Approved" || before.status === "Approved") return { status: 200 };
+        if (mailGaps().length) return { status: 200, accepted: "off" };
+        const [person] = await recipient(sql, command.id);
+        const mine = await claim(sql, person.request_id, "acceptance");
+        return { status: 200, accepted: mine ? { ...mine, person } : "already" };
       }
       case "delete": {
         const result =
           await sql`delete from intake.applications where id=${command.id} and updated_at=${command.version} returning id`;
+        if (result.length) await record(sql, "application.deleted", command.id);
         return { status: result.length ? 200 : 409 };
       }
       default: {
         const f = command.filters;
         // Every filter except status: the status tabs show counts for the current search.
         const scope = sql`where (strpos(lower("fullName"),lower(${f.search}))>0 or strpos(email,lower(${f.search}))>0)
-     and strpos(lower(city||', '||country),lower(${f.location}))>0
+     and strpos(lower(concat_ws(', ',city,region,country)),lower(${f.location}))>0
      ${f.industry ? sql`and industries @> array[${f.industry}]::text[]` : sql``}
      ${f.role ? sql`and role=${f.role}` : sql``}
      ${f.source ? sql`and source=${f.source}` : sql``}`;
@@ -52,7 +135,7 @@ export async function execute(actor: string, command: Command) {
           const rows = await sql<
             { entry: Application }[]
           >`select (to_jsonb(a)-'fingerprint'-'request_id') as entry from intake.applications a ${where} order by created_at desc,id limit 150 offset ${command.batch * 150}`;
-
+          await record(sql, "applications.exported", null, rows.length + (rows.length === 1 ? " application" : " applications"));
           return { status: 200, file: csv(rows.map((row) => row.entry)) };
         }
         const byStatus =
@@ -63,9 +146,22 @@ export async function execute(actor: string, command: Command) {
         const distribution =
           await sql`select interest,count(*)::int as count from intake.applications,unnest(benefits) as interest ${where} group by interest order by count desc, interest`;
         const items =
-          await sql`select id,"fullName",email,city,country,role,status,source,created_at from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
+          await sql`select id,"fullName",email,city,region,country,role,status,source,created_at,
+            exists(select from intake.emails e where e.application_id=applications.id and e.kind<>'notification' and e.state in ('bounced','complained')) as undelivered
+            from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
         const counts = Object.fromEntries(byStatus.map((r) => [r.status, r.count]));
-        return { status: 200, data: { items, total, distribution, counts } };
+        const [{ v }] = await sql<{ v: Vitals }[]>`select intake.vitals() as v`;
+        const gaps = upkeepGaps();
+        const health = {
+          gaps,
+          problems: gaps.length ? [] : inspect(v),
+          checked: v.tasks.check?.done ?? null,
+          backup: v.tasks.backup?.done ?? null,
+        };
+        return {
+          status: 200,
+          data: { items, total, distribution, counts, waiting: blockers(), mail: mailGaps(), launch: launch(), health },
+        };
       }
     }
   });

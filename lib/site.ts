@@ -14,6 +14,8 @@ export const site = {
     "A private network for founders, creatives, investors and the curious. Membership by application.",
   membership: "By application",
   region: "Netherlands",
+  /** When access opens, as it reads in the acceptance email. LAUNCH_TIMEFRAME in Vercel overrides it. */
+  launch: "in early 2027",
   domain: "joincircles.vip",
   url: "https://joincircles.vip",
   instagram: {

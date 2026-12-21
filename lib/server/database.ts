@@ -4,32 +4,68 @@ import { createHash, createHmac } from "node:crypto";
 import { environment, ready } from "./config";
 import type { Submission } from "../application";
 
-let client: postgres.Sql | undefined;
-export function db() {
-  if (!ready()) throw new Error("Database unavailable");
+function connect(url: string, max: number) {
   const ca = process.env.DATABASE_CA?.replace(/\\n/g, "\n");
-  return (client ??= postgres(process.env.DATABASE_URL!, {
+  return postgres(url, {
     prepare: false,
-    max: 2,
+    max,
     idle_timeout: 15,
     connect_timeout: 6,
     ssl: ca ? { ca, rejectUnauthorized: true } : false,
     onnotice: () => {},
-  }));
+  });
 }
+let client: postgres.Sql | undefined;
+export function db() {
+  if (!ready()) throw new Error("Database unavailable");
+  return (client ??= connect(process.env.DATABASE_URL!, 2));
+}
+let copyist: postgres.Sql | undefined;
+/** The backup's own login: it can read every application and change nothing. Only for scheduled work. */
+export function reader() {
+  if (!ready() || !process.env.BACKUP_DATABASE_URL)
+    throw new Error("Database unavailable");
+  return (copyist ??= connect(process.env.BACKUP_DATABASE_URL, 1));
+}
+/** Adds to today's total of submissions that were turned away. Nothing about the submission is kept. */
+export async function count(what: "unavailable" | "rejected" | "limited" | "conflict" | "bot") {
+  await db()`select intake.count_problem(${what})`;
+}
+const keyed = (value: string) =>
+  createHmac("sha256", process.env.RATE_SECRET!).update(value).digest("hex");
+function address(headers: Headers) {
+  const ip = process.env.VERCEL
+    ? headers.get("x-forwarded-for")?.split(",")[0].trim()
+    : "local";
+  return ip || "unknown";
+}
+/** At most eight attempts per 15 minutes from one address. */
 export async function allowed(
   headers: Headers,
   action: "application" | "login",
 ) {
-  const ip = process.env.VERCEL
-    ? headers.get("x-forwarded-for")?.split(",")[0].trim()
-    : "local";
-  const key = createHmac("sha256", process.env.RATE_SECRET!)
-    .update(action + ":" + (ip || "unknown"))
-    .digest("hex");
   const [row] =
-    await db()`select intake.attempt(${environment()},${key}) as ok`;
+    await db()`select intake.attempt(${environment()},${keyed(action + ":" + address(headers))}) as ok`;
   return row.ok === true;
+}
+/** The same limit for one account, however many addresses the attempts come from. */
+export async function allowedFor(
+  action: "account" | "code",
+  who: string,
+  ceiling: number,
+) {
+  const [row] =
+    await db()`select intake.attempt(${environment()},${keyed(action + ":" + who)},${ceiling}::int) as ok`;
+  return row.ok === true;
+}
+/** Writes a refusal to the audit log. The source is a short keyed code, never the address itself. */
+export async function refused(
+  what: "signin.refused" | "signin.limited" | "code.refused" | "access.denied",
+  headers: Headers,
+  who?: string,
+) {
+  const source = "Source " + keyed("source:" + address(headers)).slice(0, 8);
+  await db()`select intake.record_refusal(${what},${who ?? null},${source})`;
 }
 export async function store(data: Submission) {
   const sql = db();

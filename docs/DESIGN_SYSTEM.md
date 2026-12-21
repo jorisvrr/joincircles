@@ -14,11 +14,11 @@ The website is the public entrance to Circles, not a web version of the app. It 
 
 **Landing (selected direction).** A centred Orbit, the serif line “Life, well connected.”, one sentence, a compact white “Apply for membership” button and a quiet header and footer, under a faint midnight-blue light from above. Generous negative space; the group sits slightly above the geometric centre. On phones the headline always stacks as “Life, well / connected.” Two alternatives were rendered and rejected: an engraved card rosette (too ornamental) and a left-aligned editorial layout (read as a conventional magazine site).
 
-**Application questions.** A narrow editorial column (520 px; 600 px for review). Small uppercase section label, a 24–30 px medium-weight question, an optional hint. Underlined text fields, open text areas, hairline-divided choice rows with small ring/square indicators, outlined chips with a blue dot when selected. The small “Continue →” pill sits directly below the content, never pinned to the bottom. Back · “n of 14” · Close sits at the top, with a 2 px progress line above it. Enter continues on desktop (⌘/Ctrl Enter in text areas). A bordered, boxed alternative was rendered and rejected as too close to app form containers.
+**Application questions.** A narrow editorial column (520 px; 600 px for review). Small uppercase section label, a 24–30 px medium-weight question, an optional hint. Underlined text fields, open text areas, hairline-divided choice rows with small ring/square indicators, outlined chips with a blue dot when selected. The small “Continue →” pill sits directly below the content, never pinned to the bottom. Back · “n of 14” · Close sits at the top, with a 2 px progress line above it. Enter continues on desktop (⌘/Ctrl Enter in text areas). City and country keep the underlined field; suggestions float below it in a dark panel with 48 px rows, sized to the space above the phone keyboard, and nothing underneath moves. A bordered, boxed alternative was rendered and rejected as too close to app form containers.
 
 **Full-screen moments (preserved).** The introduction, “Good to meet you, {name}.”, the referral acknowledgement and the receipt with its Submitted · Review · Decision timeline keep the app's character: blue light, serif reveal, Orbit, a full-width action. The contrast between these moments and the quiet form is intentional.
 
-**Review room.** A denser, functional layout with its own stylesheet ([app/admin/admin.css](../app/admin/admin.css)): status tabs with counts, filters, a tabular list, a detail view with a sticky private-review panel, history and a two-step deletion.
+**Review room.** A denser, functional layout with its own stylesheet ([review.css](../app/%5Broom%5D/review.css)): status tabs with counts, filters, a tabular list, a detail view with a sticky private-review panel, history, a two-step deletion and an activity log. Signing in is one card that changes in place: password, then a one-time code (the first time, with a QR code to set it up).
 
 ## Tokens
 
@@ -37,6 +37,10 @@ The website is the public entrance to Circles, not a web version of the app. It 
 - **Landing → application.** A React `<ViewTransition>` carries the Orbit from the landing emblem into the introduction (640 ms) while the landing fades out and the introduction fades in. The Orbit does not redraw on arrival. Browsers without view transitions simply show the next page.
 - **Reduce Motion.** All movement becomes short opacity fades; delays are zeroed; the Orbit, ambient light and spinners are static; the page transition keeps its crossfade without travel.
 - Reduced transparency and increased contrast are honoured.
+
+## Emails
+
+Emails have their own small system, with the same Orbit, serif and blue: see [Emails](EMAILS.md).
 
 ## Platform details
 
