@@ -1,21 +1,32 @@
 import "server-only";
+import type postgres from "postgres";
 import { db } from "./database";
-import { environment, mailGaps } from "./config";
+import { environment, launch, mailGaps } from "./config";
 import { site } from "../site";
+import { problems, type Problem, type Vitals } from "../problems";
 
 /**
- * The two emails about an application: a confirmation to the applicant and a short alert to the
- * founder. Sent through Resend's API after the application is stored, so a mail problem never costs
- * an application. The outcome is kept per email; the review room shows it and can try again.
+ * The emails about an application: a confirmation to the applicant, a short note to the founder and,
+ * once an approval is saved, an acceptance. Sent through Resend's API after the database has the
+ * application or the decision, so a mail problem never costs either. The outcome is kept per email;
+ * the review room shows it and can send again. Below them, the alerts and the weekly summary.
  */
-type Person = {
+export type Kind = "confirmation" | "notification" | "acceptance";
+export type Person = {
   fullName: string;
   email: string;
   role: string;
   city: string;
   country: string;
 };
-type Message = { to: string; subject: string; html: string; text: string; reply?: string };
+type Message = {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  reply?: string;
+  tags?: Record<string, string>;
+};
 
 const escape = (value: string) =>
   value.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -76,6 +87,60 @@ export function notification(person: Person): Message {
   };
 }
 
+/** Sent once, after an approval is saved. It opens nothing: accounts are made later, by hand. */
+export function acceptance(person: Person): Message {
+  const name = greetingName(person.fullName);
+  const title = name ? `Hi ${name},` : "Hi,";
+  const body = [
+    "We’re pleased to let you know that your application to Circles has been approved.",
+    `You’ll receive access to the private network ${launch()}, along with further details on how to get started.`,
+    "We look forward to welcoming you.",
+  ];
+  return {
+    to: person.email,
+    subject: "Welcome to Circles.",
+    reply: process.env.PRIVACY_EMAIL,
+    html: layout(escape(title), body.map(escape), `Circles<br>${linked(site.url, site.domain)}`),
+    text: [title, ...body, `Circles\n${site.domain}`].join("\n\n"),
+  };
+}
+
+const own = (subject: string, title: string, paragraphs: string[]): Message => ({
+  to: process.env.NOTIFY_EMAIL!,
+  subject,
+  html: layout(escape(title), paragraphs.map(escape), "Sent automatically by the Circles website."),
+  text: [title, ...paragraphs].join("\n\n"),
+});
+/** Tells the founder that something needs attention, at most once per problem in the given hours. */
+export async function alert(problem: Problem, hours: number) {
+  if (mailGaps().length) return false;
+  const { title, text } = problems[problem];
+  const period = Math.floor(Date.now() / (hours * 3_600_000));
+  return send(own("Circles needs attention", title + ".", [text]), `alert-${problem}-${hours}-${period}`);
+}
+/** Totals for the past week. Its absence on a Monday is a signal too. */
+export async function summary(v: Vitals, found: Problem[]) {
+  if (mailGaps().length) return false;
+  const line = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const away = (v.turnedAway.rejected ?? 0) + (v.turnedAway.unavailable ?? 0);
+  const last = v.tasks.backup?.done;
+  const paragraphs = [
+    `${line(v.received, "new application", "new applications")} in the past week. ${line(v.waiting, "is", "are")} waiting for a first look.`,
+    `${line(v.emailed, "email", "emails")} sent, ${v.undelivered} not delivered. ${line(away, "submission", "submissions")} failed or refused.`,
+    last
+      ? `Last backup: ${new Date(last).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Amsterdam" })}.`
+      : "There is no backup yet.",
+    ...(v.expiring
+      ? [`${line(v.expiring, "application", "applications")} will be deleted within the next month, 12 months after arriving.`]
+      : []),
+    ...(found.length
+      ? found.map((p) => `Needs attention: ${problems[p].title}.`)
+      : ["Everything is working."]),
+    "This arrives every Monday. If it doesn’t, the automatic checks may have stopped.",
+  ];
+  return send(own("Circles this week", "This week.", paragraphs), "summary-" + new Date().toISOString().slice(0, 10));
+}
+
 const endpoint = () => {
   const test = process.env.MAIL_TEST_URL;
   return environment() === "development" && test?.startsWith("http://127.0.0.1:")
@@ -101,6 +166,9 @@ async function send(message: Message, key: string) {
         html: message.html,
         text: message.text,
         ...(message.reply ? { reply_to: message.reply } : {}),
+        ...(message.tags
+          ? { tags: Object.entries(message.tags).map(([name, value]) => ({ name, value })) }
+          : {}),
       }),
     });
     if (!response.ok) console.error("mail.refused " + response.status);
@@ -111,22 +179,35 @@ async function send(message: Message, key: string) {
   }
 }
 
-/** Sends whichever of the emails hasn't gone yet. Safe to call again for the same application. */
-export async function mail(
-  requestId: string,
-  person: Person,
-  kinds: ("confirmation" | "notification")[] = ["confirmation", "notification"],
-) {
-  if (mailGaps().length) return false;
-  const results = await Promise.all(
-    kinds.map(async (kind) => {
-      const [row] = await db()`select intake.claim_email(${requestId},${kind}) as id`;
-      if (!row.id) return true;
-      const message = kind === "confirmation" ? confirmation(person) : notification(person);
-      const ok = await send(message, `${row.id}-${kind}`);
-      await db()`select intake.email_result(${row.id},${kind},${ok})`;
-      return ok;
+const compose = { confirmation, notification, acceptance };
+export type Outcome = "sent" | "failed" | "already" | "off";
+
+/**
+ * Reserves an email so that it is sent once, whoever asks and however often. Inside a transaction
+ * the reservation is saved together with the decision; if the server stops before sending, the
+ * regular check finds it and sends it then.
+ */
+export async function claim(sql: postgres.Sql | postgres.TransactionSql, requestId: string, kind: Kind) {
+  const [{ id }] = await sql`select intake.claim_email(${requestId},${kind}) as id`;
+  if (!id) return;
+  const [{ round }] = await sql`select intake.email_round(${id},${kind}) as round`;
+  return { id: id as string, round: round as number };
+}
+/** Sends one email that was claimed in the database, and notes how it went. */
+export async function deliver(app: string, kind: Kind, round: number, person: Person): Promise<Outcome> {
+  const message = compose[kind](person);
+  message.tags = { application: app, kind, round: String(round) };
+  const ok = await send(message, `${app}-${kind}` + (round > 1 ? "-" + round : ""));
+  await db()`select intake.email_result(${app},${kind},${ok})`;
+  return ok ? "sent" : "failed";
+}
+/** Sends whichever of these emails hasn't gone yet. Safe to call again for the same application. */
+export async function mail(requestId: string, person: Person, kinds: Kind[]) {
+  if (mailGaps().length) return kinds.map((): Outcome => "off");
+  return Promise.all(
+    kinds.map(async (kind): Promise<Outcome> => {
+      const mine = await claim(db(), requestId, kind);
+      return mine ? deliver(mine.id, kind, mine.round, person) : "already";
     }),
   );
-  return results.every(Boolean);
 }

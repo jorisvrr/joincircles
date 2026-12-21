@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockers, intake, isRoom, mailGaps, ready } from "../lib/server/config";
+import { blockers, intake, isRoom, launch, mailGaps, ready, upkeepGaps } from "../lib/server/config";
 test("collection stays closed across misconfigured environments", () => {
   Object.assign(process.env, {
     VERCEL_ENV: "production",
@@ -75,4 +75,34 @@ test("missing email settings are named", () => {
   assert.deepEqual(mailGaps(), []);
   process.env.MAIL_FROM = "hello@example.invalid";
   assert.deepEqual(mailGaps(), ["MAIL_FROM"]);
+});
+test("missing backup and monitoring settings are named", () => {
+  const names = ["CRON_SECRET", "BACKUP_DATABASE_URL", "BACKUP_KEY", "BLOB_STORE_ID", "RESEND_WEBHOOK_SECRET"];
+  assert.deepEqual(upkeepGaps(), names);
+  Object.assign(process.env, {
+    CRON_SECRET: "0123456789abcdef",
+    BACKUP_DATABASE_URL: "postgres://circles_backup.project@pooler.invalid/postgres",
+    BACKUP_KEY: "age1" + "q".repeat(58),
+    BLOB_STORE_ID: "store_x",
+    RESEND_WEBHOOK_SECRET: "whsec_x",
+  });
+  assert.deepEqual(upkeepGaps(), []);
+  /* Mistakes that are easy to make: the website's own login, and the private key instead of the public. */
+  process.env.BACKUP_DATABASE_URL = "postgres://circles_web.project@pooler.invalid/postgres";
+  process.env.BACKUP_KEY = "AGE-SECRET-KEY-1" + "Q".repeat(58);
+  assert.deepEqual(upkeepGaps(), ["BACKUP_DATABASE_URL", "BACKUP_KEY"]);
+  /* A test folder never replaces the storage outside development. */
+  delete process.env.BLOB_STORE_ID;
+  process.env.BACKUP_TEST_DIR = "/tmp/x";
+  assert.ok(upkeepGaps().includes("BLOB_STORE_ID"));
+});
+test("the launch timeframe can be set, and falls back when it isn't plain text", () => {
+  delete process.env.LAUNCH_TIMEFRAME;
+  assert.equal(launch(), "in early 2027");
+  process.env.LAUNCH_TIMEFRAME = " on 1 March 2027 ";
+  assert.equal(launch(), "on 1 March 2027");
+  for (const bad of ["", "x", "<b>soon</b>", "at https://evil.example", "a\nb c d"]) {
+    process.env.LAUNCH_TIMEFRAME = bad;
+    assert.equal(launch(), "in early 2027", bad);
+  }
 });

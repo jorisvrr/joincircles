@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 export const FORM = 1;
-export const NOTICE = "2026-12-21";
+export const NOTICE = "2026-12-22";
+/** The one before it stays valid, for people who had the form open when the notice changed. */
+const notices = ["2026-12-21", NOTICE] as const;
 export const statuses = [
   "Received",
   "Under review",
@@ -140,7 +142,7 @@ export const submission = z.strictObject({
   acknowledged: z.literal(true),
   marketing: z.boolean(),
   formVersion: z.literal(FORM),
-  noticeVersion: z.literal(NOTICE),
+  noticeVersion: z.enum(notices),
   requestId: z.uuid(),
   companyFax: z.literal(""),
 });

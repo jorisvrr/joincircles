@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Problem } from "./problems";
 import {
   statuses,
   industries,
@@ -38,7 +39,11 @@ export const commands = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("enroll") }),
   z.strictObject({ action: z.literal("verify"), code: z.string().regex(/^\d{6}$/) }),
   z.strictObject({ action: z.literal("activity"), page: z.int().min(0).max(10000) }),
-  z.strictObject({ action: z.literal("resend"), id: z.uuid() }),
+  z.strictObject({
+    action: z.literal("resend"),
+    id: z.uuid(),
+    kind: z.enum(["confirmation", "acceptance"]),
+  }),
   z.strictObject({
     action: z.literal("list"),
     filters,
@@ -79,7 +84,11 @@ export type Application = Answers & {
 };
 export type Detail = {
   app: Application;
-  emails: { kind: "confirmation" | "notification"; state: string; updated_at: string }[];
+  emails: {
+    kind: "confirmation" | "notification" | "acceptance";
+    state: "sending" | "sent" | "failed" | "delayed" | "delivered" | "bounced" | "complained";
+    updated_at: string;
+  }[];
   history: {
     id: string;
     reviewer: string;
@@ -91,7 +100,7 @@ export type Detail = {
 };
 export type Results = {
   total: number;
-  items: Application[];
+  items: (Application & { undelivered: boolean })[];
   distribution: { interest: string; count: number }[];
   /** Applications per status for the current filters, ignoring the status filter. */
   counts: Partial<Record<(typeof statuses)[number], number>>;
@@ -99,6 +108,15 @@ export type Results = {
   waiting: string[];
   /** Settings the emails still need, by name. */
   mail: string[];
+  /** When access opens, as the acceptance email says it. */
+  launch: string;
+  /** Backups and monitoring: settings still needed, problems found, and when it last worked. */
+  health: {
+    gaps: string[];
+    problems: Problem[];
+    checked: string | null;
+    backup: string | null;
+  };
 };
 export type Activity = {
   items: {

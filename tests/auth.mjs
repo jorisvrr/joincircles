@@ -40,6 +40,8 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== "Bearer re_test") return send(401);
     /* An address containing "bounce" is refused once, to exercise the retry. */
     const key = req.headers["idempotency-key"];
+    /* Like the real service, a repeated key is accepted and not delivered a second time. */
+    if (emails.some((e) => e.key === key && !e.refused)) return send(200, { id: randomUUID() });
     const refused = body.to[0].includes("bounce") && !emails.some((e) => e.key === key);
     emails.push({ key, refused, ...body });
     return send(refused ? 500 : 200, { id: randomUUID() });
@@ -52,6 +54,7 @@ createServer(async (req, res) => {
     return send(200);
   }
   if (req.headers.apikey !== "test") return send(401);
+  if (path === "/auth/v1/health") return send(200);
 
   if (req.url === "/auth/v1/token?grant_type=password") {
     const id = users[body.email];

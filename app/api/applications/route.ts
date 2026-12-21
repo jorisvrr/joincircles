@@ -1,8 +1,9 @@
 import { after } from "next/server";
+import { z } from "zod";
 import { submission } from "@/lib/application";
 import { blockers, intake } from "@/lib/server/config";
-import { allowed, store } from "@/lib/server/database";
-import { mail } from "@/lib/server/mail";
+import { allowed, count, store } from "@/lib/server/database";
+import { alert, mail } from "@/lib/server/mail";
 
 function result(status: number) {
   return Response.json(
@@ -15,6 +16,11 @@ function result(status: number) {
       },
     },
   );
+}
+/** Keeps a daily total of what was turned away, so a fault in the form is noticed. */
+function refuse(status: number, what: Parameters<typeof count>[0]) {
+  after(() => count(what).catch(() => {}));
+  return result(status);
 }
 export async function POST(request: Request) {
   if (intake() === "closed") {
@@ -33,7 +39,7 @@ export async function POST(request: Request) {
   if (!request.body || Number(h.get("content-length")) > 32768)
     return result(413);
   try {
-    if (!(await allowed(h, "application"))) return result(429);
+    if (!(await allowed(h, "application"))) return refuse(429, "limited");
     const reader = request.body.getReader();
     let body = Buffer.alloc(0);
     while (true) {
@@ -52,13 +58,16 @@ export async function POST(request: Request) {
       return result(400);
     }
     const data = submission.safeParse(raw);
-    if (!data.success) return result(400);
-    if (!(await store(data.data))) return result(409);
+    if (!data.success) {
+      const trap = z.object({ companyFax: z.string().min(1) }).safeParse(raw).success;
+      return refuse(400, trap ? "bot" : "rejected");
+    }
+    if (!(await store(data.data))) return refuse(409, "conflict");
     /* Stored is what counts. The emails follow, and the review room shows whether they went. */
     const { requestId, answers } = data.data;
     after(async () => {
       try {
-        await mail(requestId, answers);
+        await mail(requestId, answers, ["confirmation", "notification"]);
       } catch {
         console.error("mail.unavailable");
       }
@@ -66,6 +75,10 @@ export async function POST(request: Request) {
     return result(200);
   } catch {
     console.error("intake.storage_unavailable");
+    after(async () => {
+      await alert("submission", 1);
+      await count("unavailable").catch(() => {});
+    });
     return result(503);
   }
 }

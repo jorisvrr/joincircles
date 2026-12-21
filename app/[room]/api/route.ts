@@ -110,7 +110,7 @@ export async function POST(
     if (at !== "ready") return reply(401);
     const result =
       command.action === "resend"
-        ? await resend(user.id, command.id)
+        ? await resend(user.id, command.id, command.kind)
         : await execute(user.id, command);
     if (result.status === 403) await refused("access.denied", h, user.id);
     await keepSession(token, user.expires);
