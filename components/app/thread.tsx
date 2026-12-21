@@ -1,8 +1,11 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deleteMessage, editMessage, markRead, sendMessage } from "@/lib/actions/member";
+import { ReportButton } from "./interactive";
 import { useLive } from "./live";
 import { Icon } from "./icons";
+import { Added, Photos } from "./photos";
+import { usePhotos } from "./upload";
 
 export type Message = {
   id: string;
@@ -12,10 +15,14 @@ export type Message = {
   edited_at: string | null;
   deleted_at: string | null;
   client_id: string;
+  media_path: string | null;
+  /** The photo itself: a signed address, or the picture on this device while it is being sent. */
+  photo?: string;
   status?: "sending" | "failed";
 };
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const fields = "id, sender, body, created_at, edited_at, deleted_at, client_id, media_path";
 const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 /**
@@ -49,6 +56,7 @@ export function Thread({
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const photos = usePhotos("chat", 1);
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -57,10 +65,39 @@ export function Thread({
       const i = list.findIndex((m) => m.id === incoming.id || (m.client_id === incoming.client_id && m.sender === incoming.sender));
       if (i === -1) return [...list, incoming].sort((a, b) => a.created_at.localeCompare(b.created_at));
       const copy = list.slice();
-      copy[i] = { ...incoming, status: undefined };
+      copy[i] = { ...incoming, photo: incoming.photo ?? list[i].photo, status: undefined };
       return copy;
     });
   }, []);
+
+  /* Photos are private: each needs its own short-lived address, asked for as this member. */
+  const missing = messages.filter((m) => m.media_path && !m.photo && !m.deleted_at).map((m) => m.media_path!).join();
+  useEffect(() => {
+    if (!live || !missing) return;
+    let gone = false;
+    void live.client.storage
+      .from("chat")
+      .createSignedUrls(missing.split(","), 3600)
+      .then(({ data }) => {
+        if (gone || !data) return;
+        const found = new Map(data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
+        setMessages((list) => list.map((m) => (m.media_path && !m.photo && found.has(m.media_path) ? { ...m, photo: found.get(m.media_path) } : m)));
+      });
+    return () => {
+      gone = true;
+    };
+  }, [live, missing]);
+
+  /* Everything since the last message here, for after a lost connection or a sleeping phone. */
+  const latest = useRef("");
+  latest.current = messages.filter((m) => !m.status).at(-1)?.created_at ?? "";
+  const catchUp = useCallback(async () => {
+    if (!live) return;
+    let query = live.client.from("messages").select(fields).eq("conversation_id", conversation).order("created_at").limit(100);
+    if (latest.current) query = query.gt("created_at", latest.current);
+    const { data } = await query;
+    for (const m of data ?? []) merge(m);
+  }, [live, conversation, merge]);
 
   useEffect(() => {
     if (!live) return;
@@ -82,14 +119,20 @@ export function Thread({
           if (row.member_id !== me) setReadAt(row.last_read_at);
         },
       )
-      .subscribe();
-    const visible = () => document.visibilityState === "visible" && void markRead(conversation);
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void catchUp();
+      });
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      void catchUp();
+      void markRead(conversation);
+    };
     document.addEventListener("visibilitychange", visible);
     return () => {
       document.removeEventListener("visibilitychange", visible);
       live.client.removeChannel(channel);
     };
-  }, [live, conversation, me, merge]);
+  }, [live, conversation, me, merge, catchUp]);
 
   useLayoutEffect(() => {
     if (stick.current) end.current?.scrollIntoView({ block: "end" });
@@ -102,7 +145,7 @@ export function Thread({
     return () => removeEventListener("scroll", onScroll);
   }, []);
 
-  async function send(body: string, client = crypto.randomUUID()) {
+  async function send(body: string, photo?: { path: string; preview?: string }, client: string = crypto.randomUUID()) {
     const optimistic: Message = {
       id: "local-" + client,
       sender: me,
@@ -111,11 +154,13 @@ export function Thread({
       edited_at: null,
       deleted_at: null,
       client_id: client,
+      media_path: photo?.path ?? null,
+      photo: photo?.preview,
       status: "sending",
     };
     stick.current = true;
     setMessages((list) => [...list.filter((m) => m.client_id !== client), optimistic]);
-    const result = await sendMessage(conversation, body, client).catch(() => ({ error: "You're offline." }) as const);
+    const result = await sendMessage(conversation, body, client, photo?.path ?? null).catch(() => ({ error: "You're offline." }) as const);
     if ("message" in result && result.message) merge(result.message as unknown as Message);
     else {
       setError(result.error ?? "Not sent.");
@@ -128,7 +173,7 @@ export function Thread({
     const oldest = messages.find((m) => !m.status)?.created_at;
     const { data } = await live.client
       .from("messages")
-      .select("id, sender, body, created_at, edited_at, deleted_at, client_id")
+      .select(fields)
       .eq("conversation_id", conversation)
       .lt("created_at", oldest ?? new Date().toISOString())
       .order("created_at", { ascending: false })
@@ -170,17 +215,18 @@ export function Thread({
                 />
               ) : (
                 <div
-                  className={"msg" + (mine ? " mine" : "") + (m.deleted_at ? " removed" : "") + (m.status === "failed" ? " failed" : "")}
+                  className={"msg" + (mine ? " mine" : "") + (m.deleted_at ? " removed" : "") + (m.status === "failed" ? " failed" : "") + (m.media_path && !m.deleted_at ? " with-photo" : "")}
                   aria-label={(mine ? "You" : otherName) + ", " + time.format(new Date(m.created_at))}
                 >
-                  {m.deleted_at ? "Message deleted" : m.body}
+                  {m.photo && !m.deleted_at && <Photos sources={[m.photo]} by={mine ? "you" : otherName} />}
+                  {m.deleted_at ? "Message deleted" : m.media_path ? m.body && <span className="caption">{m.body}</span> : m.body}
                   {m.edited_at && !m.deleted_at && <span className="edited">Edited</span>}
                 </div>
               )}
               {m.status === "failed" ? (
                 <p className="msg-meta mine">
                   Not sent.{" "}
-                  <button className="btn plain small" onClick={() => send(m.body, m.client_id)}>
+                  <button className="btn plain small" onClick={() => send(m.body, m.media_path ? { path: m.media_path, preview: m.photo } : undefined, m.client_id)}>
                     Retry
                   </button>
                 </p>
@@ -191,10 +237,14 @@ export function Thread({
                   {time.format(new Date(m.created_at))}
                   {m.id === lastMine?.id && readAt && readAt >= m.created_at ? " · Read" : ""}
                   {" · "}
-                  <button className="btn plain small" style={{ minHeight: 24, padding: 0 }} onClick={() => setEditing(m.id)}>
-                    Edit
-                  </button>
-                  {" · "}
+                  {m.body && (
+                    <>
+                      <button className="btn plain small" style={{ minHeight: 24, padding: 0 }} onClick={() => setEditing(m.id)}>
+                        Edit
+                      </button>
+                      {" · "}
+                    </>
+                  )}
                   <button
                     className="btn plain small"
                     style={{ minHeight: 24, padding: 0 }}
@@ -208,15 +258,21 @@ export function Thread({
                     Delete
                   </button>
                 </p>
+              ) : !mine && !m.deleted_at ? (
+                <p className="msg-meta">
+                  {time.format(new Date(m.created_at))}
+                  {" · "}
+                  <ReportButton kind="message" target={m.id} subject={m.sender} className="btn plain small" />
+                </p>
               ) : null}
             </div>
           );
         })}
         <div ref={end} />
       </div>
-      {error && (
-        <p className="notice error" role="alert" onClick={() => setError("")}>
-          {error}
+      {(error || photos.error) && (
+        <p className="notice error" role="alert">
+          {error || photos.error}
         </p>
       )}
       {canWrite ? (
@@ -226,12 +282,19 @@ export function Thread({
           onSubmit={(e) => {
             e.preventDefault();
             const body = text.trim();
-            if (!body) return;
+            const [photo] = photos.photos;
+            if (!body && !photo) return;
             setText("");
             setError("");
-            void send(body);
+            photos.clear();
+            void send(body, photo);
           }}
         >
+          <Added photos={photos.photos} onRemove={photos.remove} />
+          <button type="button" className="round" aria-label="Add a photo" disabled={photos.busy || photos.full} aria-busy={photos.busy} onClick={photos.choose}>
+            <Icon name="photo" />
+          </button>
+          <input {...photos.field} />
           <label htmlFor="message" className="sr-only">
             Message {otherName}
           </label>
@@ -250,7 +313,7 @@ export function Thread({
               }
             }}
           />
-          <button className="send" aria-label="Send" disabled={!text.trim()}>
+          <button className="send" aria-label="Send" disabled={photos.busy || (!text.trim() && !photos.photos.length)}>
             <Icon name="send" />
           </button>
         </form>

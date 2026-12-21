@@ -1,21 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Head } from "@/components/app/blocks";
+import { Head, Resting } from "@/components/app/blocks";
 import { ActionForm } from "@/components/app/form";
 import { GatheringFields } from "@/components/app/gathering-form";
 import { requireMember } from "@/lib/server/viewer";
+import { toLocal } from "@/lib/time";
 import { cancelGathering, updateGathering } from "@/lib/actions/member";
 
 export const metadata: Metadata = { title: "Edit gathering" };
 
-const local = (iso: string) =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
-    .format(new Date(iso))
-    .replace(" ", "T");
-
 export default async function EditGathering({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const v = await requireMember("/app/gatherings/" + id + "/edit");
+  if (!v.settings.gatherings) return <Resting title="Gatherings" icon="calendar">Gatherings are switched off just now. Nothing has been cancelled.</Resting>;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [{ data: g }, { data: d }] = await Promise.all([
     v.supabase.from("gatherings").select("*").eq("id", id).eq("host", v.id).neq("status", "cancelled").maybeSingle(),
@@ -27,7 +24,7 @@ export default async function EditGathering({ params }: { params: Promise<{ id: 
     <div className="page">
       <Head title="Edit gathering" back={{ href: "/app/gatherings/" + id, label: g.title }} />
       <ActionForm action={updateGathering} submit="Save changes">
-        <GatheringFields values={{ ...g, starts: local(g.starts_at), hours, place: d?.place, arrangements: d?.arrangements }} />
+        <GatheringFields values={{ ...g, starts: toLocal(g.starts_at), hours, place: d?.place, arrangements: d?.arrangements }} />
       </ActionForm>
       <section className="section card">
         <h2 className="title3">Cancel this gathering</h2>

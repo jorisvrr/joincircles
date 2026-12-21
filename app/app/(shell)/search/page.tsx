@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Empty, Head, PersonRow } from "@/components/app/blocks";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
-import { displayName, personFields, signed, when } from "@/lib/server/data";
+import { displayName, people, when } from "@/lib/server/data";
 import { communities } from "@/lib/platform";
 
 export const metadata: Metadata = { title: "Search" };
@@ -11,25 +11,17 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
   const v = await requireMember("/app/search");
   const raw = ((await searchParams).q ?? "").trim().slice(0, 60);
   // Only characters that can't change the meaning of a PostgREST filter.
-  const q = raw.replace(/[^\p{L}\p{N} @._'-]/gu, "").trim();
-  const handles = q.startsWith("@");
-  const term = q.replace(/^@/, "");
-  let people: Awaited<ReturnType<typeof run>>["people"] = [];
-  let gatherings: { id: string; title: string; starts_at: string; area: string }[] = [];
-  async function run() {
-    const like = `%${term}%`;
-    const [p, g] = await Promise.all([
-      handles
-        ? v.supabase.from("people").select(personFields).ilike("handle", like).order("handle").limit(30)
-        : v.supabase.from("people").select(personFields).or(`full_name.ilike.${like},handle.ilike.${like},headline.ilike.${like},company.ilike.${like},industry.ilike.${like},city.ilike.${like}`).order("full_name").limit(30),
-      handles
-        ? Promise.resolve({ data: [] })
-        : v.supabase.from("gatherings").select("id, title, starts_at, area").eq("status", "published").gt("ends_at", new Date().toISOString()).ilike("title", like).order("starts_at").limit(10),
-    ]);
-    return { people: p.data ?? [], gatherings: (g.data ?? []) as typeof gatherings };
-  }
-  if (term) ({ people, gatherings } = await run());
-  const avatars = await signed(v, "avatars", people.map((p) => p.avatar_path));
+  const term = raw.replace(/[^\p{L}\p{N} @._'-]/gu, "").trim();
+  const none = Promise.resolve({ data: null });
+  const [{ data: found }, { data: gatherings }] = await Promise.all([
+    term && v.settings.discovery ? v.supabase.rpc("find_people", { words: term }) : none,
+    term && v.settings.gatherings && !term.startsWith("@")
+      ? v.supabase.from("gatherings").select("id, title, starts_at, area").eq("status", "published").gt("ends_at", new Date().toISOString()).ilike("title", `%${term}%`).order("starts_at").limit(10)
+      : none,
+    term ? v.supabase.rpc("note_activity", { what: "search" }) : null,
+  ]);
+  const who = await people(v, (found ?? []).map((p) => p.id));
+  const members = (found ?? []).slice(0, 30).flatMap((p) => who.get(p.id) ?? []);
   return (
     <div className="page">
       <Head title="Search" />
@@ -46,28 +38,29 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
             <div key={key} style={{ marginBottom: 14 }}>
               <p className="footnote" style={{ margin: "0 4px 8px" }}>{label}</p>
               <div className="chips">
-                {list.map(([slug, name]) => <a key={slug} className="chip tag" style={{ minHeight: 38, display: "inline-flex", alignItems: "center" }} href={"/app/network?view=members&community=" + slug}>{name}</a>)}
+                {list.map(([slug, name]) => <a key={slug} className="chip tag" style={{ minHeight: 38, display: "inline-flex", alignItems: "center" }} href={"/app/network/members?community=" + slug}>{name}</a>)}
               </div>
             </div>
           ))}
-          <p className="footnote">Start with @ to search handles only.</p>
+          <p className="footnote">Search for a name, @username, profession, city, interest or gathering.</p>
         </>
       )}
       {term && (
         <>
-          {people.length > 0 && (
+          {members.length > 0 && (
             <>
               <p className="list-label">Members</p>
               <ul className="list" style={{ "--inset": "72px" } as React.CSSProperties}>
-                {people.map((p) => (
+                {members.map((p) => (
                   <li key={p.id}>
-                    <PersonRow href={"/app/people/" + p.handle} name={displayName(p)} sub={["@" + p.handle, p.headline, p.city].filter(Boolean).join(" · ")} avatar={avatars.get(p.avatar_path ?? "")} />
+                    <PersonRow href={"/app/people/" + p.handle} name={displayName(p)} sub={["@" + p.handle, p.headline, p.city].filter(Boolean).join(" · ")} avatar={p.avatar} founder={p.designation === "founder"} />
                   </li>
                 ))}
               </ul>
+              {found!.length > 30 && <p className="list-foot"><a className="link" href={"/app/network/members?q=" + encodeURIComponent(term)}>All results</a></p>}
             </>
           )}
-          {gatherings.length > 0 && (
+          {!!gatherings?.length && (
             <>
               <p className="list-label">Gatherings</p>
               <ul className="list">
@@ -77,7 +70,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
               </ul>
             </>
           )}
-          {!people.length && !gatherings.length && <Empty icon="search" title="No results">Nothing you can see matches “{raw}”. Hidden profiles and sections never appear in search.</Empty>}
+          {!members.length && !gatherings?.length && <Empty icon="search" title="No results">Nothing here matches “{raw}”.</Empty>}
         </>
       )}
     </div>

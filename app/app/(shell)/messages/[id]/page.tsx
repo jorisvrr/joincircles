@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { ReportButton } from "@/components/app/interactive";
@@ -15,6 +16,7 @@ export default async function Conversation({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const v = await requireMember("/app/messages/" + id);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  if (!v.settings.messaging) return <Resting title="Conversation" icon="messages">Messages are switched off just now. Your conversations are safe.</Resting>;
   const { data: members } = await v.supabase.from("conversation_members").select("member_id, state, last_read_at, muted, archived").eq("conversation_id", id);
   const mine = members?.find((m) => m.member_id === v.id);
   const theirs = members?.find((m) => m.member_id !== v.id);
@@ -25,7 +27,7 @@ export default async function Conversation({ params }: { params: Promise<{ id: s
   const name = other ? displayName(other) : "Member unavailable";
   const { data: rows } = await v.supabase
     .from("messages")
-    .select("id, sender, body, created_at, edited_at, deleted_at, client_id")
+    .select("id, sender, body, created_at, edited_at, deleted_at, client_id, media_path")
     .eq("conversation_id", id)
     .order("created_at", { ascending: false })
     .limit(40);

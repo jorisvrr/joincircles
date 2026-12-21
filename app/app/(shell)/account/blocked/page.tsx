@@ -18,7 +18,7 @@ export default async function Blocked() {
           {data.map((b) => (
             <li key={b.member_id} className="row">
               <span className="grow">{b.full_name}<span className="sub" style={{ display: "block" }}>{b.handle ? "@" + b.handle + " · " : ""}blocked {ago(b.created_at).toLowerCase()}</span></span>
-              <ActionButton className="btn small" action={unblock.bind(null, b.member_id)} confirm="Unblock? Declined requests don't come back.">Unblock</ActionButton>
+              <ActionButton className="btn small" action={unblock.bind(null, b.member_id)} confirm="Unblock this member? You can find each other again.">Unblock</ActionButton>
             </li>
           ))}
         </ul>

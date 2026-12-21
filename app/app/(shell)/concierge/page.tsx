@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Head } from "@/components/app/blocks";
 import { Icon, type IconName } from "@/components/app/icons";
+import { Orbit } from "@/components/brand";
 import { requireMember } from "@/lib/server/viewer";
 import { ago } from "@/lib/server/data";
 import { conciergeCategories, conciergeStatus } from "@/lib/platform";
@@ -10,6 +11,18 @@ const icons: Record<string, IconName> = { dining: "dining", stays: "stay", exper
 
 export default async function Concierge() {
   const v = await requireMember("/app/concierge");
+  if (!v.settings.concierge)
+    return (
+      <div className="page soon">
+        <Orbit />
+        <h1>Concierge</h1>
+        <em>Available soon.</em>
+        <p>
+          Our private concierge service is currently being prepared for members. Access will become available with the
+          official release of Circles.
+        </p>
+      </div>
+    );
   const { data: requests } = await v.supabase.from("concierge_requests").select("id, category, title, status, updated_at").order("updated_at", { ascending: false }).limit(100);
   const open = (requests ?? []).filter((r) => !["completed", "cancelled"].includes(r.status));
   const closed = (requests ?? []).filter((r) => ["completed", "cancelled"].includes(r.status));

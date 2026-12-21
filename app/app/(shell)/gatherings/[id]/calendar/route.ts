@@ -1,8 +1,8 @@
 import { requireMember } from "@/lib/server/viewer";
 
 const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
-const fold = (line: string) => line.match(/.{1,73}/g)!.join("\r\n ");
+const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const fold = (line: string) => line.match(/.{1,70}/gu)!.join("\r\n ");
 
 /** An .ics file for one gathering. The exact place is included only for the host and confirmed guests. */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {

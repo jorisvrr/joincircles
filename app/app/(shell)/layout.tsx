@@ -9,6 +9,7 @@ export default async function Shell({ children }: { children: React.ReactNode })
   const [{ count }, { data: unread }] = await Promise.all([
     v.supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     v.supabase.rpc("unread_messages"),
+    v.supabase.rpc("note_activity", { what: "open" }),
   ]);
   return (
     <LiveProvider
@@ -18,7 +19,7 @@ export default async function Shell({ children }: { children: React.ReactNode })
       unread={{ notifications: (count ?? 0) > 0, messages: (unread ?? 0) > 0 }}
     >
       <div className="shell">
-        <Sidebar />
+        <Sidebar beta={v.settings.beta} />
         <main id="main">{children}</main>
         <TabBar />
       </div>

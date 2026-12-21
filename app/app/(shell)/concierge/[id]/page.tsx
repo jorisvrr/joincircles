@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ActionButton, ActionForm } from "@/components/app/form";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
@@ -14,6 +14,7 @@ export default async function Request({ params, searchParams }: { params: Promis
   const { id } = await params;
   const { sent } = await searchParams;
   const v = await requireMember("/app/concierge/" + id);
+  if (!v.settings.concierge) redirect("/app/concierge");
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [{ data: r }, { data: messages }, { data: proposals }] = await Promise.all([
     v.supabase.from("concierge_requests").select("*").eq("id", id).maybeSingle(),

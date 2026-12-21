@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Head } from "@/components/app/blocks";
 import { ActionForm } from "@/components/app/form";
 import { requireMember } from "@/lib/server/viewer";
@@ -9,6 +10,7 @@ export const metadata: Metadata = { title: "Ask the concierge" };
 
 export default async function NewRequest({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const v = await requireMember("/app/concierge/new");
+  if (!v.settings.concierge) redirect("/app/concierge");
   const category = (await searchParams).category;
   return (
     <div className="page">

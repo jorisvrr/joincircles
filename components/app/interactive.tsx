@@ -1,52 +1,27 @@
 "use client";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   addComment,
   createPost,
   deleteComment,
   deletePost,
+  editComment,
   editPost,
   invite,
   react,
   report,
+  savePost,
   savePush,
   setAvatar,
   stopPush,
 } from "@/lib/actions/member";
 import { reactions, reportReasons } from "@/lib/platform";
-import { useLive } from "./live";
+import { photoTypes, usePhotos, useUpload } from "./upload";
+import { Added } from "./photos";
 import { Icon } from "./icons";
 import { ActionForm } from "./form";
 import { Avatar } from "./avatar";
-
-/** Re-encodes a photo as JPEG of at most 1,600 px. Drawing it to a canvas drops EXIF, location included. */
-async function reencode(file: File, max = 1600) {
-  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) && file.type !== "") throw new Error("Choose a photo.");
-  if (file.size > 25 * 1024 * 1024) throw new Error("That photo is too large.");
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("That photo couldn't be read."))), "image/jpeg", 0.86),
-  );
-}
-
-function useUpload(bucket: "avatars" | "media") {
-  const live = useLive();
-  return async (file: File) => {
-    if (!live) throw new Error("Not connected.");
-    const blob = await reencode(file);
-    const path = `${live.me}/${crypto.randomUUID()}.jpg`;
-    const { error } = await live.client.storage.from(bucket).upload(path, blob, { contentType: "image/jpeg", upsert: false });
-    if (error) throw new Error("The photo couldn't be uploaded. Try again.");
-    return { path, preview: URL.createObjectURL(blob) };
-  };
-}
 
 export function AvatarEditor({ name, src, hasPhoto }: { name: string; src?: string; hasPhoto: boolean }) {
   const upload = useUpload("avatars");
@@ -68,8 +43,9 @@ export function AvatarEditor({ name, src, hasPhoto }: { name: string; src?: stri
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              await setAvatar(null);
-              setPreview(undefined);
+              const result = await setAvatar(null).catch(() => ({ error: "That didn't work. Try again." }));
+              if (result?.error) setError(result.error);
+              else setPreview(undefined);
               setBusy(false);
             }}
           >
@@ -80,7 +56,7 @@ export function AvatarEditor({ name, src, hasPhoto }: { name: string; src?: stri
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic"
+        accept={photoTypes}
         hidden
         onChange={async (e) => {
           const file = e.target.files?.[0];
@@ -107,20 +83,19 @@ export function AvatarEditor({ name, src, hasPhoto }: { name: string; src?: stri
 }
 
 export function Composer({ name, avatar, gathering }: { name: string; avatar?: string; gathering?: string }) {
-  const upload = useUpload("media");
   const [state, run] = useActionState(createPost, undefined);
   const [busy, start] = useTransition();
-  const [photo, setPhoto] = useState<{ path: string; preview: string }>();
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState("");
+  const photos = usePhotos("media", 6);
   const form = useRef<HTMLFormElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  const { clear } = photos;
+  const done = useRef(clear);
+  done.current = clear;
   useEffect(() => {
-    if (state?.ok) {
-      form.current?.reset();
-      setPhoto(undefined);
-    }
+    if (!state?.ok) return;
+    form.current?.reset();
+    done.current();
   }, [state]);
+  const problem = photos.error || state?.error;
   return (
     <form
       method="post"
@@ -129,66 +104,65 @@ export function Composer({ name, avatar, gathering }: { name: string; avatar?: s
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
-        if (photo) data.set("media", photo.path);
+        for (const photo of photos.photos) data.append("media", photo.path);
         start(() => run(data));
       }}
     >
       <header>
         <Avatar name={name} src={avatar} size={36} />
-        <div className="grow">
-          <label className="field" style={{ gap: 0 }}>
-            <span className="sr-only">Share something with members</span>
-            <textarea name="body" placeholder="Share something with members…" maxLength={2000} required rows={3} />
-          </label>
-        </div>
+        <label className="field grow">
+          <span className="sr-only">Share something with members</span>
+          <textarea name="body" placeholder="Share something with members…" maxLength={2000} required rows={2} />
+        </label>
       </header>
       {gathering && <input type="hidden" name="gathering_id" value={gathering} />}
-      {photo && (
-        <div className="media">
-          <img src={photo.preview} alt="Photo to share" />
-        </div>
-      )}
-      <footer style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+      <Added photos={photos.photos} onRemove={photos.remove} />
+      <footer>
         <div className="btn-row">
-          <button type="button" className="btn small" onClick={() => picker.current?.click()} disabled={uploading}>
+          <button type="button" className="btn small" onClick={photos.choose} disabled={photos.busy || photos.full}>
             <Icon name="photo" />
-            {uploading ? "Preparing…" : photo ? "Change photo" : "Photo"}
+            {photos.busy ? "Preparing…" : "Photos"}
           </button>
-          <label className="field" style={{ gap: 0 }}>
+          <label className="field compact">
             <span className="sr-only">Who can see this</span>
-            <select name="audience" defaultValue="members" style={{ minHeight: 34, padding: "4px 36px 4px 12px", backgroundPosition: "calc(100% - 18px) 15px, calc(100% - 13px) 15px" }}>
+            <select name="audience" defaultValue="members">
               <option value="members">All members</option>
               <option value="connections">Connections</option>
             </select>
           </label>
         </div>
-        <button className="btn primary small" disabled={busy || uploading}>
+        <button className="btn primary small" disabled={busy || photos.busy}>
           {busy ? "Sharing…" : "Share"}
         </button>
       </footer>
-      <input
-        ref={picker}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic"
-        hidden
-        onChange={async (e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (!file) return;
-          setUploading(true);
-          setError("");
-          try {
-            setPhoto(await upload(file));
-          } catch (err) {
-            setError((err as Error).message);
-          }
-          setUploading(false);
-        }}
-      />
+      <input {...photos.field} />
       <div role="status" aria-live="polite">
-        {(error || state?.error) && <p className="notice error" style={{ marginTop: 10 }}>{error || state?.error}</p>}
+        {problem && <p className="notice error" style={{ marginTop: 10 }}>{problem}</p>}
       </div>
     </form>
+  );
+}
+
+/** Keeps a post for later. Nobody else can see what a member saved. */
+export function SaveButton({ post, saved }: { post: string; saved: boolean }) {
+  const [kept, setKept] = useState(saved);
+  const [, start] = useTransition();
+  return (
+    <button
+      type="button"
+      className="save"
+      aria-pressed={kept}
+      aria-label="Save"
+      onClick={() => {
+        setKept(!kept);
+        start(async () => {
+          const result = await savePost(post, !kept).catch(() => ({ error: "offline" }));
+          if (result?.error) setKept(kept);
+        });
+      }}
+    >
+      <Icon name="bookmark" solid={kept} />
+    </button>
   );
 }
 
@@ -197,7 +171,7 @@ export function Reactions({ post, mine }: { post: string; mine: string | null })
   const [current, setCurrent] = useState(mine);
   const [, start] = useTransition();
   return (
-    <div className="reactions" role="group" aria-label="React">
+    <div className="reactions" role="group" aria-label="React. Only the author sees it.">
       {reactions.map((emoji) => (
         <button
           key={emoji}
@@ -207,7 +181,7 @@ export function Reactions({ post, mine }: { post: string; mine: string | null })
             const next = current === emoji ? null : emoji;
             setCurrent(next);
             start(async () => {
-              const result = await react(post, next);
+              const result = await react(post, next).catch(() => ({ error: "offline" }));
               if (result?.error) setCurrent(current);
             });
           }}
@@ -234,24 +208,29 @@ export function PostMenu({ id, body, own, author }: { id: string; body: string; 
         <div className="sheet">
           {own ? (
             <>
-              <button type="button" onClick={() => setEditing(true)}>Edit</button>
+              <button type="button" data-close onClick={() => setEditing(true)}>Edit</button>
               <button
                 type="button"
+                data-close
                 className="destructive"
                 onClick={() => {
-                  if (window.confirm("Delete this post?")) start(async () => void (await deletePost(id)));
+                  if (window.confirm("Delete this post?"))
+                    start(async () => {
+                      const result = await deletePost(id);
+                      if (result?.error) setError(result.error);
+                    });
                 }}
               >
                 Delete
               </button>
             </>
           ) : (
-            <button type="button" onClick={() => dialog.current?.showModal()}>Report</button>
+            <button type="button" data-close onClick={() => dialog.current?.showModal()}>Report</button>
           )}
         </div>
       </details>
       {editing && (
-        <div className="stack" style={{ marginTop: 10 }}>
+        <div className="stack editing">
           <label className="field">
             <span>Edit post</span>
             <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} />
@@ -272,9 +251,9 @@ export function PostMenu({ id, body, own, author }: { id: string; body: string; 
             </button>
             <button className="btn small" onClick={() => setEditing(false)}>Cancel</button>
           </div>
-          {error && <p className="notice error">{error}</p>}
         </div>
       )}
+      {error && <p className="notice error" role="alert" style={{ flexBasis: "100%" }}>{error}</p>}
       {!own && <ReportDialog ref={dialog} kind="post" target={id} subject={author} />}
     </>
   );
@@ -332,29 +311,34 @@ export function ReportDialog({
   );
 }
 
-export function ReportButton(props: { kind: "member" | "post" | "comment" | "message" | "gathering"; target: string; subject: string; label?: string }) {
+export function ReportButton(props: { kind: "member" | "post" | "comment" | "message" | "gathering"; target: string; subject: string; label?: string; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button type="button" onClick={() => dialog.current?.showModal()}>{props.label ?? "Report"}</button>
-      <ReportDialog ref={dialog} {...props} />
+      <button type="button" className={props.className} onClick={() => dialog.current?.showModal()}>{props.label ?? "Report"}</button>
+      <ReportDialog ref={dialog} kind={props.kind} target={props.target} subject={props.subject} />
     </>
   );
 }
 
-export function CommentForm({ post }: { post: string }) {
+export function CommentForm({ post, parent, to, onDone }: { post: string; parent?: string; to?: string; onDone?: () => void }) {
   const [state, run] = useActionState(addComment, undefined);
   const [busy, start] = useTransition();
   const form = useRef<HTMLFormElement>(null);
+  const id = useId();
+  const label = to ? "Reply to " + to : "Reply";
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    if (state?.ok) form.current?.reset();
+    if (!state?.ok) return;
+    form.current?.reset();
+    done.current?.();
   }, [state]);
   return (
     <form
       method="post"
       ref={form}
-      className="compose"
-      style={{ position: "static", background: "none" }}
+      className="compose inline"
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
@@ -362,8 +346,9 @@ export function CommentForm({ post }: { post: string }) {
       }}
     >
       <input type="hidden" name="post_id" value={post} />
-      <label className="sr-only" htmlFor="reply">Reply</label>
-      <textarea id="reply" name="body" placeholder="Reply…" maxLength={1000} rows={1} required />
+      {parent && <input type="hidden" name="parent_id" value={parent} />}
+      <label className="sr-only" htmlFor={id}>{label}</label>
+      <textarea id={id} name="body" placeholder={label + "…"} maxLength={1000} rows={1} required autoFocus={!!parent} />
       <button className="send" aria-label="Send reply" disabled={busy}>
         <Icon name="send" />
       </button>
@@ -372,17 +357,75 @@ export function CommentForm({ post }: { post: string }) {
   );
 }
 
-export function DeleteComment({ id }: { id: string }) {
+/** What can be done with a reply: answer it, change or delete your own, or report it. */
+export function CommentTools({
+  id,
+  post,
+  thread,
+  body,
+  author,
+  name,
+  own,
+  mayDelete,
+}: {
+  id: string;
+  post: string;
+  /** The reply that starts this thread. */
+  thread: string;
+  body: string;
+  author: string;
+  name: string;
+  own: boolean;
+  mayDelete: boolean;
+}) {
+  const [open, setOpen] = useState<"reply" | "edit" | null>(null);
+  const [error, setError] = useState("");
   const [busy, start] = useTransition();
+  const report = useRef<HTMLDialogElement>(null);
   return (
-    <button
-      type="button"
-      className="btn plain small"
-      disabled={busy}
-      onClick={() => window.confirm("Delete this reply?") && start(async () => void (await deleteComment(id)))}
-    >
-      Delete
-    </button>
+    <>
+      <div className="tools">
+        <button type="button" onClick={() => setOpen(open === "reply" ? null : "reply")}>Reply</button>
+        {own && <button type="button" onClick={() => setOpen(open === "edit" ? null : "edit")}>Edit</button>}
+        {mayDelete && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              window.confirm("Delete this reply?") &&
+              start(async () => {
+                const result = await deleteComment(id);
+                if (result?.error) setError(result.error);
+              })
+            }
+          >
+            Delete
+          </button>
+        )}
+        {!own && <button type="button" onClick={() => report.current?.showModal()}>Report</button>}
+      </div>
+      {open === "reply" && <CommentForm post={post} parent={thread} to={name} onDone={() => setOpen(null)} />}
+      {open === "edit" && (
+        <form
+          method="post"
+          className="compose inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = String(new FormData(e.currentTarget).get("body"));
+            start(async () => {
+              const result = await editComment(id, text);
+              if (result?.error) setError(result.error);
+              else setOpen(null);
+            });
+          }}
+        >
+          <textarea name="body" aria-label="Edit reply" defaultValue={body} maxLength={1000} rows={2} required autoFocus />
+          <button className="send" aria-label="Save reply" disabled={busy}><Icon name="check" /></button>
+        </form>
+      )}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {!own && <ReportDialog ref={report} kind="comment" target={id} subject={author} />}
+    </>
   );
 }
 
@@ -430,7 +473,7 @@ export function InvitePicker({
           start(async () => {
             const result = await invite(gathering, chosen);
             setMessage(result.error ?? `Invited ${result.invited}.`);
-            setChosen([]);
+            if (!result.error) setChosen([]);
           })
         }
       >
@@ -457,7 +500,7 @@ export function PushToggle({ publicKey, enabled }: { publicKey: string | null; e
       const standalone = matchMedia("(display-mode: standalone)").matches;
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) return setState(ios && !standalone ? "standalone" : "unsupported");
       if (Notification.permission === "denied") return setState("denied");
-      const reg = await navigator.serviceWorker.getRegistration();
+      const reg = await navigator.serviceWorker.getRegistration("/app/");
       const sub = await reg?.pushManager.getSubscription();
       setState(sub && enabled ? "on" : "off");
     })();
@@ -481,7 +524,7 @@ export function PushToggle({ publicKey, enabled }: { publicKey: string | null; e
           onClick={async () => {
             setBusy(true);
             try {
-              const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+              const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/app/" });
               await navigator.serviceWorker.ready;
               if (state === "on") {
                 const sub = await reg.pushManager.getSubscription();

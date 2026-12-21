@@ -6,12 +6,12 @@ export const dynamic = "force-static";
 
 export function GET() {
   const manifest = {
-    id: "/today",
+    id: "/app/today",
     name: "Circles",
     short_name: "Circles",
     description: "Your private network.",
-    start_url: "/today",
-    scope: "/",
+    start_url: "/app/today",
+    scope: "/app",
     display: "standalone",
     orientation: "portrait",
     background_color: "#000000",

@@ -12,11 +12,11 @@ export default function Forgot() {
       <ActionForm action={requestReset} submit="Send the link" pending="Sending…">
         <label className="field">
           <span>Email</span>
-          <input name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required />
+          <input name="email" type="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
         </label>
       </ActionForm>
       <div className="links">
-        <a href="/sign-in">Back to sign in</a>
+        <a href="/app">Back to sign in</a>
       </div>
     </>
   );

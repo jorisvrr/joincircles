@@ -26,18 +26,20 @@ const paths = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   offline: "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4-2.4M19 13a10 10 0 0 0-2.2-1.6M2 9.5a15 15 0 0 1 5-3M22 9.5A15 15 0 0 0 11 5.1M12 20h.01",
   hand: "M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V6.5a1.5 1.5 0 0 1 3 0V14M8 13v-2.5a1.5 1.5 0 0 0-3 0V15a7 7 0 0 0 7 7h.5A6.5 6.5 0 0 0 19 15.5V10a1.5 1.5 0 0 0-3 0",
+  bookmark: "M6.5 4h11a1 1 0 0 1 1 1v15.5L12 16l-6.5 4.5V5a1 1 0 0 1 1-1Z",
+  filter: "M4 7h16M7 12h10M10 17h4",
   door: "M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10",
 } as const;
 
 export type IconName = keyof typeof paths;
 
-export function Icon({ name, label }: { name: IconName; label?: string }) {
+export function Icon({ name, label, solid }: { name: IconName; label?: string; solid?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
       width={22}
       height={22}
-      fill="none"
+      fill={solid ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={name === "more" ? 3 : 1.8}
       strokeLinecap="round"

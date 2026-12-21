@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { Composer, InvitePicker, ReportButton } from "@/components/app/interactive";
@@ -15,6 +16,7 @@ export default async function Gathering({ params, searchParams }: { params: Prom
   const { id } = await params;
   const flags = await searchParams;
   const v = await requireMember("/app/gatherings/" + id);
+  if (!v.settings.gatherings) return <Resting title="Gatherings" icon="calendar">Gatherings are switched off just now. Nothing has been cancelled.</Resting>;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { data: g } = await v.supabase.from("gatherings").select("*").eq("id", id).maybeSingle();
   if (!g) notFound();

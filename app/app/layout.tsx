@@ -1,5 +1,5 @@
 import "./platform.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { platform } from "@/lib/server/platform";
 import { Orbit } from "@/components/brand";
@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Circles", statusBarStyle: "black-translucent" },
 };
+
+export const viewport: Viewport = { themeColor: "#000000", interactiveWidget: "resizes-content" };
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   await connection();
@@ -24,12 +26,10 @@ export default async function PlatformLayout({ children }: { children: React.Rea
             </div>
             <h1>Circles isn't open yet.</h1>
             <p className="lede">
-              Membership is by application. Follow @{site.instagram.handle} on Instagram for the opening.
+              Members join {site.launch}. Membership is by application.
             </p>
             <div className="links">
-              <a href={site.instagram.url} rel="noreferrer" target="_blank">
-                Instagram
-              </a>
+              <a href="/apply">Apply</a>
               <a href="/">circles</a>
             </div>
           </div>

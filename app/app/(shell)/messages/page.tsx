@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Empty, Head } from "@/components/app/blocks";
+import { Empty, Head, Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { Seen } from "@/components/app/live";
 import { Icon } from "@/components/app/icons";
@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: "Messages" };
 
 export default async function Messages({ searchParams }: { searchParams: Promise<{ archived?: string }> }) {
   const v = await requireMember("/app/messages");
+  if (!v.settings.messaging) return <Resting title="Messages" icon="messages">Messages are switched off just now. Your conversations are safe.</Resting>;
   const archived = !!(await searchParams).archived;
   const { data, error } = await v.supabase.rpc("inbox");
   if (error) throw new Error("Inbox unavailable");
@@ -49,7 +50,7 @@ export default async function Messages({ searchParams }: { searchParams: Promise
         <ul className="list" style={{ "--inset": "72px", marginTop: requests.length ? 20 : 0 } as React.CSSProperties}>
           {threads.map((c) => {
             const p = who.get(c.other)!;
-            const line = c.state === "request_out" ? "Request sent" : c.last_deleted ? "Message deleted" : c.last_body ? (c.last_sender === v.id ? "You: " : "") + c.last_body : "No messages yet";
+            const line = c.state === "request_out" ? "Request sent" : c.last_deleted ? "Message deleted" : c.last_body || c.last_photo ? (c.last_sender === v.id ? "You: " : "") + (c.last_body || "Photo") : "No messages yet";
             return (
               <li key={c.conversation_id}>
                 <a className="row" href={"/app/messages/" + c.conversation_id}>

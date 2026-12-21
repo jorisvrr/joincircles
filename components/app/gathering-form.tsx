@@ -21,7 +21,6 @@ export function GatheringFields({ values = {} }: { values?: Values }) {
   return (
     <>
       {values.id && <input type="hidden" name="id" value={values.id} />}
-      <input type="hidden" name="zone" value="+01:00" />
       <label className="field">
         <span>Title</span>
         <input name="title" defaultValue={values.title} maxLength={100} required placeholder="Supper for eight" />

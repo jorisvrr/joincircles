@@ -14,13 +14,14 @@ export default async function Delete() {
       <div className="card stack">
         <p style={{ margin: 0 }}>Deleting your account removes, permanently:</p>
         <ul style={{ margin: 0, paddingLeft: 20, color: "var(--label-2)" }}>
-          <li>your profile, photo and handle</li>
-          <li>your posts, replies and reactions</li>
+          <li>your profile, photo and username</li>
+          <li>your posts, replies, reactions and saved posts</li>
           <li>the messages you sent, and your conversations</li>
           <li>your gatherings, plans and concierge requests</li>
           <li>your connections, blocks and notification settings</li>
         </ul>
-        <p className="footnote" style={{ margin: 0 }}>Reports you made stay, without your name. Your original application is kept or deleted under the privacy notice.</p>
+        <p className="footnote" style={{ margin: 0 }}>Reports you made and feedback you sent stay, without your name. Copies in our encrypted backups go within 30 days. What happens to your original application is in the <a href="/privacy">privacy notice</a>.</p>
+        <p className="footnote" style={{ margin: 0 }}>You may want to <a href="/app/account/export">download your information</a> first.</p>
       </div>
       <div style={{ height: 20 }} />
       {v.member.designation === "founder" ? (

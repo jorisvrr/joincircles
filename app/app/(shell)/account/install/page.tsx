@@ -15,7 +15,7 @@ export default async function Install() {
           <li>Tap Share (the square with an arrow).</li>
           <li>Choose Add to Home Screen, then Add.</li>
           <li>Open Circles from the Home Screen. Sign in once more there.</li>
-          <li>To get notifications, turn them on in Account › Notifications and messages (iOS 16.4 or later).</li>
+          <li>To get notifications, turn them on in Account, under Notifications and messages (iOS 16.4 or later).</li>
         </ol>
       </section>
       <section className="card stack">

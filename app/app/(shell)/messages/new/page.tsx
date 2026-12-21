@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Empty, Head, PersonRow } from "@/components/app/blocks";
+import { Empty, Head, PersonRow, Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionForm } from "@/components/app/form";
 import { requireMember } from "@/lib/server/viewer";
@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "New message" };
 
 export default async function NewMessage({ searchParams }: { searchParams: Promise<{ to?: string }> }) {
   const v = await requireMember("/app/messages/new");
+  if (!v.settings.messaging) return <Resting title="New message" icon="messages">Messages are switched off just now. Your conversations are safe.</Resting>;
   const to = (await searchParams).to?.replace(/^@/, "").toLowerCase();
   if (to && /^[a-z0-9_.]{1,30}$/.test(to)) {
     const { data: p } = await v.supabase.from("people").select(personFields).eq("handle", to).maybeSingle();
@@ -59,7 +60,7 @@ export default async function NewMessage({ searchParams }: { searchParams: Promi
           <p className="list-foot">To write to someone else, open their profile. If they accept requests and you share a community or a gathering, you can send one.</p>
         </>
       ) : (
-        <Empty icon="people" title="No connections yet" action={<a className="btn primary" href="/app/network?view=members">Find members</a>}>
+        <Empty icon="people" title="No connections yet" action={<a className="btn primary" href="/app/network/members">Find members</a>}>
           Connect with members first, or open a profile to send a request.
         </Empty>
       )}

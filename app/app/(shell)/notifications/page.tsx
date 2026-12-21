@@ -16,6 +16,7 @@ const text: Record<string, string> = {
   "post.mention": "mentioned you in a post",
   "comment.mention": "mentioned you in a reply",
   "post.comment": "replied to your post",
+  "comment.reply": "answered your reply",
   "message.request": "would like to send you a message",
   "gathering.invited": "invited you to a gathering",
   "gathering.request": "asked to join your gathering",
@@ -26,19 +27,22 @@ const text: Record<string, string> = {
   "concierge.message": "The concierge team replied to your request",
   "concierge.status": "Your concierge request has an update",
   "concierge.proposal": "The concierge team has a suggestion for you",
+  "announcement.published": "News from Circles",
   "membership.welcome": "Welcome to Circles. Your membership is active.",
 };
+const filters = [["", "All"], ["connections", "Connections"], ["messages", "Messages"], ["mentions", "Mentions"], ["replies", "Replies"], ["gatherings", "Gatherings"], ["announcements", "From Circles"]];
+const zoned = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam" });
 const group = (iso: string) => {
   const d = (Date.now() - Date.parse(iso)) / 86400_000;
-  const today = new Date().toDateString() === new Date(iso).toDateString();
-  return today ? "Today" : d < 2 ? "Yesterday" : d < 7 ? "This week" : "Earlier";
+  const today = zoned.format(new Date()) === zoned.format(new Date(iso));
+  return today ? "Today" : zoned.format(new Date(Date.now() - 86400_000)) === zoned.format(new Date(iso)) ? "Yesterday" : d < 7 ? "This week" : "Earlier";
 };
 
 export default async function Notifications({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const v = await requireMember("/app/notifications");
   const category = (await searchParams).category;
   let query = v.supabase.from("notifications").select("id, category, kind, actor, link, created_at, read_at").order("created_at", { ascending: false }).limit(100);
-  if (category) query = query.eq("category", category);
+  if (category && filters.some(([key]) => key === category)) query = query.eq("category", category);
   const { data } = await query;
   const who = await people(v, (data ?? []).map((n) => n.actor));
   const rows = (data ?? []).filter((n) => !n.actor || who.has(n.actor));
@@ -53,9 +57,9 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
         back={{ href: "/app/today", label: "Today" }}
         actions={unread ? <ActionButton className="btn small" action={readAllNotifications}>Mark all read</ActionButton> : undefined}
       />
-      <nav className="chips" aria-label="Filter" style={{ marginBottom: 16 }}>
-        {[["", "All"], ["network", "Network"], ["gatherings", "Gatherings"], ["concierge", "Concierge"], ["membership", "Membership"]].map(([key, label]) => (
-          <a key={key} className="chip tag" aria-current={(category ?? "") === key ? "page" : undefined} style={{ minHeight: 34, display: "inline-flex", alignItems: "center", ...((category ?? "") === key ? { background: "var(--accent-tint)", color: "var(--accent)" } : {}) }} href={key ? "/app/notifications?category=" + key : "/app/notifications"}>
+      <nav className="chips scroll" aria-label="Filter">
+        {filters.map(([key, label]) => (
+          <a key={key} className="chip tag" aria-current={(category ?? "") === key ? "page" : undefined} href={key ? "/app/notifications?category=" + key : "/app/notifications"}>
             {label}
           </a>
         ))}
@@ -92,7 +96,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
         ))
       ) : (
         <Empty icon="bell" title={category ? "Nothing here" : "No notifications yet"}>
-          Requests, replies, invitations and concierge updates appear here. Messages have their own dot in Network.
+          Requests, replies, mentions and invitations appear here.
         </Empty>
       )}
       <p className="list-foot" style={{ marginTop: 16 }}>Choose what you're notified about in <a className="link" href="/app/account/settings">Settings</a>.</p>

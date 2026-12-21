@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Empty, Head } from "@/components/app/blocks";
+import { Empty, Head, Resting } from "@/components/app/blocks";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
 import { upcomingGatherings } from "@/lib/server/feed";
@@ -11,6 +11,7 @@ const label: Record<string, string> = { hosting: "Hosting", attending: "Attendin
 
 export default async function Gatherings() {
   const v = await requireMember("/app/gatherings");
+  if (!v.settings.gatherings) return <Resting title="Gatherings" icon="calendar">Gatherings are switched off just now. Nothing has been cancelled.</Resting>;
   const all = await upcomingGatherings(v, 60);
   const mine = all.filter((g) => g.mine && label[g.mine]);
   const discover = all.filter((g) => !g.mine);

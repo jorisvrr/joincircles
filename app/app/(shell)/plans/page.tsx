@@ -56,7 +56,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         </ul>
       ) : (
         <Empty icon="plans" title={past ? "Nothing in the past yet" : "No plans yet"} action={!past && <a className="btn primary" href="/app/plans/new">Add a plan</a>}>
-          Gatherings you're going to, arrangements the concierge confirms and plans you add yourself are kept here.
+          Gatherings you're going to and plans you add yourself are kept here.
         </Empty>
       )}
     </div>

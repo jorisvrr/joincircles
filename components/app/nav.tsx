@@ -13,7 +13,7 @@ const tabs: [string, string, IconName][] = [
 ];
 const current = (path: string, href: string) =>
   path === href || path.startsWith(href + "/") ||
-  (href === "/app/network" && /^\/(people|posts|gatherings|messages)(\/|$)/.test(path));
+  (href === "/app/network" && /^\/app\/(people|posts|gatherings|messages)(\/|$)/.test(path));
 
 export function TabBar() {
   const path = usePathname();
@@ -29,7 +29,8 @@ export function TabBar() {
   );
 }
 
-export function Sidebar() {
+/** `beta` shows a quiet word beside the name while Circles is with its first members. */
+export function Sidebar({ beta }: { beta: boolean }) {
   const path = usePathname();
   const live = useLive();
   const extra: [string, string, IconName, boolean][] = [
@@ -39,7 +40,9 @@ export function Sidebar() {
   ];
   return (
     <nav className="sidebar" aria-label="Circles">
-      <span className="wordmark">circles</span>
+      <span className="wordmark">
+        circles{beta && <small className="beta">Beta</small>}
+      </span>
       {tabs.map(([href, label, icon]) => (
         <Link key={href} className="nav" href={href} aria-current={current(path, href) && !path.startsWith("/app/messages") ? "page" : undefined}>
           <Icon name={icon} />

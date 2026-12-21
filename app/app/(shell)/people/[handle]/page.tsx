@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Head, PostCard } from "@/components/app/blocks";
+import { Founder, PostCard } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { ReportButton } from "@/components/app/interactive";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
 import { feed } from "@/lib/server/feed";
-import { ago, displayName, personFields, signed, when } from "@/lib/server/data";
+import { ago, common, displayName, people, personFields, signed, when } from "@/lib/server/data";
 import { answerConnection, block, connect, disconnect } from "@/lib/actions/member";
 import { communityName, linkKinds, openTo } from "@/lib/platform";
 
@@ -21,16 +21,19 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
   const { data: p } = await v.supabase.from("people").select(personFields).eq("handle", handle).maybeSingle();
   if (!p?.id) notFound();
   const self = p.id === v.id;
-  const [{ data: link }, avatar, { posts, known }, { data: hosting }] = await Promise.all([
+  const [{ data: link }, avatar, { posts, known }, { data: hosting }, { data: both }] = await Promise.all([
     self
       ? Promise.resolve({ data: null })
       : v.supabase.from("connections").select("requester, addressee, status").or(`requester.eq.${p.id},addressee.eq.${p.id}`).maybeSingle(),
     signed(v, "avatars", [p.avatar_path]),
     feed(v, { author: p.id, limit: 10 }),
-    p.shows_gatherings
+    p.shows_gatherings && v.settings.gatherings
       ? v.supabase.from("gatherings").select("id, title, starts_at, area").eq("host", p.id).eq("status", "published").gt("ends_at", new Date().toISOString()).order("starts_at").limit(5)
       : Promise.resolve({ data: [] as { id: string; title: string; starts_at: string; area: string }[] }),
+    self ? Promise.resolve({ data: null }) : v.supabase.rpc("mutual_connections", { other: p.id }),
+    self ? null : v.supabase.rpc("note_activity", { what: "profile" }),
   ]);
+  const mutual = [...(await people(v, both ?? [])).values()];
   const relation = self ? "self" : link?.status === "accepted" ? "connected" : link?.status === "pending" ? (link.requester === v.id ? "requested" : "incoming") : "none";
   const shared = {
     communities: (p.communities ?? []).filter((c) => v.profile.communities.includes(c)),
@@ -38,14 +41,13 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
   };
   const inCommon = [
     relation === "connected" ? "You're connected" : null,
-    ...shared.communities.slice(0, 2).map((c) => "You're both in " + communityName[c]),
-    shared.interests.length ? "You both like " + shared.interests.slice(0, 2).join(" and ").toLowerCase() : null,
+    ...common({ ...shared, city: p.city && p.city === v.profile.city && p.country_code === v.profile.country_code && p.city }),
   ].filter(Boolean) as string[];
   const name = displayName(p);
   return (
     <div className="page">
       <div className="bar">
-        <a className="back" href="/app/network?view=members"><Icon name="back" />Network</a>
+        <a className="back" href="/app/network/members"><Icon name="back" />Members</a>
         {!self && (
           <details className="menu">
             <summary className="round" aria-label="More"><Icon name="more" /></summary>
@@ -65,10 +67,10 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
       </div>
       <header className="profile-head">
         <Avatar name={name} src={avatar.get(p.avatar_path ?? "")} size={104} />
-        <h1>{name}</h1>
+        <h1>{name}{p.designation === "founder" && <Founder />}</h1>
         <span className="handle">@{p.handle}{p.pronouns ? " · " + p.pronouns : ""}</span>
-        <span className="secondary">{[p.headline, p.company, p.city].filter(Boolean).join(" · ")}</span>
-        {p.designation === "founder" && <span className="pill accent">Founder</span>}
+        <span>{[p.headline, p.company].filter(Boolean).join(", ")}</span>
+        {p.city && <span className="secondary">{[p.city, p.country].filter(Boolean).join(", ")}</span>}
         <div className="btn-row" style={{ justifyContent: "center", marginTop: 10 }}>
           {self && <a className="btn primary" href="/app/account/profile">Edit profile</a>}
           {relation === "connected" && <a className="btn primary" href={"/app/messages/new?to=" + p.handle}><Icon name="messages" />Message</a>}
@@ -94,14 +96,30 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
         <section className="card section">
           <h2 className="title3">In common</h2>
           <ul style={{ margin: "8px 0 0", paddingLeft: 20 }}>{inCommon.map((l) => <li key={l}>{l}</li>)}</ul>
-          <p className="footnote">From what you both share in Circles. Circles doesn't score or rank people.</p>
+        </section>
+      )}
+
+      {mutual.length > 0 && (
+        <section className="section" aria-labelledby="mutual">
+          <div className="section-head"><h2 id="mutual">You both know</h2></div>
+          <ul className="faces">
+            {mutual.slice(0, 20).map((m) => (
+              <li key={m.id}>
+                <a href={"/app/people/" + m.handle}><Avatar name={displayName(m)} src={m.avatar} size={60} /><span>{m.first_name || displayName(m)}</span></a>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
       <section className="card section">
         <dl className="kv" style={{ margin: 0 }}>
-          {p.currently && (<><dt>Currently</dt><dd>{p.currently}</dd></>)}
+          {p.currently && (<><dt>Current project</dt><dd>{p.currently}</dd></>)}
           {p.bio && (<><dt>About</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.bio}</dd></>)}
+          {p.looking_for && (<><dt>Looking for</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.looking_for}</dd></>)}
+          {!!p.specialties?.length && (
+            <><dt>Specialties</dt><dd><span className="tags">{p.specialties.map((s) => <span key={s} className="tag">{s}</span>)}</span></dd></>
+          )}
           {p.industry && (<><dt>Industry</dt><dd>{p.industry}</dd></>)}
           {!!p.communities?.length && (
             <><dt>Communities</dt><dd><span className="tags">{p.communities.map((c) => <span key={c} className={"tag" + (shared.communities.includes(c) && !self ? " shared" : "")}>{communityName[c]}</span>)}</span></dd></>
@@ -136,10 +154,10 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
         </section>
       )}
 
-      <section className="section">
+      {v.settings.feed && <section className="section">
         <div className="section-head"><h2>Posts</h2></div>
         {posts.length ? posts.map((post) => <PostCard key={post.id} post={post} me={v.id} known={known} when={ago(post.created_at)} />) : <p className="card secondary">No posts you can see yet.</p>}
-      </section>
+      </section>}
     </div>
   );
 }

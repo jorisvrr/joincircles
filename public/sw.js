@@ -7,7 +7,7 @@
  *   - showing Web Push notifications, whose text the server already made general;
  *   - opening the right page when a notification is tapped, on this origin only.
  */
-const VERSION = "circles-sw-1";
+const VERSION = "circles-sw-2";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -50,10 +50,9 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-/** Only a path on this origin may be opened from a notification. */
+/** Only a page of the member app may be opened from a notification. */
 function safePath(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/app/notifications";
-  return value;
+  return typeof value === "string" && /^\/app\/[a-z0-9/_@.-]*$/i.test(value) && !value.includes("..") ? value : "/app/notifications";
 }
 
 self.addEventListener("push", (event) => {
@@ -82,7 +81,8 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {
-        if (new URL(client.url).origin === self.location.origin && "navigate" in client) {
+        const open = new URL(client.url);
+        if (open.origin === self.location.origin && open.pathname.startsWith("/app/") && "navigate" in client) {
           return client.focus().then(() => client.navigate(target));
         }
       }

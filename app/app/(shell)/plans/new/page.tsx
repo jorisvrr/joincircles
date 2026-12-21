@@ -13,7 +13,6 @@ export default async function NewPlan() {
     <div className="page">
       <Head title="Add a plan" back={{ href: "/app/plans", label: "Plans" }} />
       <ActionForm action={createPlan} submit="Add to plans">
-        <input type="hidden" name="zone" value="+01:00" />
         <div className="grid2">
           <label className="field">
             <span>Kind</span>
