@@ -21,6 +21,7 @@ import {
   type Results,
 } from "@/lib/review";
 import { problems } from "@/lib/problems";
+import { placeName } from "@/lib/places";
 import { send as call } from "./send";
 
 type Status = (typeof statuses)[number];
@@ -59,7 +60,7 @@ const errors: Record<number, string> = {
   429: "Too many attempts. Please wait 15 minutes before trying again.",
 };
 const groups: { title: string; fields: Field[] }[] = [
-  { title: "Profile", fields: ["role", "industries", "city", "country", "travel"] },
+  { title: "Profile", fields: ["role", "industries", "city", "region", "country", "travel"] },
   {
     title: "Work",
     fields: ["projects", "website", "workNote", "instagram", "linkedin", "social"],
@@ -529,7 +530,7 @@ export default function Dashboard() {
                 <div>
                   <h1>{app.fullName}</h1>
                   <p className="muted">
-                    {app.city}, {app.country} · Received {stamp.format(new Date(app.created_at))}
+                    {placeName(app)} · Received {stamp.format(new Date(app.created_at))}
                   </p>
                 </div>
                 <StatusPill status={app.status} />
@@ -542,7 +543,7 @@ export default function Dashboard() {
                       <dl>
                         {group.fields.map((k) => {
                           const value = display(app[k]);
-                          if (!value && (k === "referral" || k === "comments")) return null;
+                          if (!value && ["referral", "comments", "region"].includes(k)) return null;
                           return (
                             <div key={k}>
                               <dt>{labels[k]}</dt>
@@ -778,7 +779,7 @@ export default function Dashboard() {
                           {a.undelivered && <span className="undelivered">Email not delivered</span>}
                         </span>
                         <span className="place">
-                          {a.city}, {a.country}
+                          {placeName(a)}
                         </span>
                         <span className="role">{a.role}</span>
                         <span className="state">

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { alsoKnownAs, codes, countries, type CountryCode } from "./countries";
+import { fold } from "./fold.mjs";
 
 export const FORM = 1;
 export const NOTICE = "2026-12-22";
@@ -105,7 +107,11 @@ export const fields = {
   linkedin: link,
   social: link,
   city: required(100),
+  /* Only where the same country has another city by this name. Never asked, so never required. */
+  region: text(100).default(""),
   country: required(100),
+  /* Empty only from a form that was opened before the country became a list. */
+  countryCode: z.union([z.literal(""), z.enum(codes)], "Choose a country from the list.").default(""),
   travel: z.enum(travel, choose),
   source: z.enum(sources, choose),
   referral: text(120),
@@ -130,12 +136,22 @@ export const fields = {
   comments: text(),
 };
 export type Field = keyof typeof fields;
+/** The ISO code for a country written as we, or most people, write it. */
+export function countryCode(name: string): CountryCode | "" {
+  const key = fold(name);
+  return codes.find((code) => [countries[code], ...(alsoKnownAs[code] ?? [])].some((known) => fold(known) === key)) ?? "";
+}
 export const answersSchema = z
   .strictObject(fields)
   .refine(
     (v) => v.source === sources[0] || !v.referral,
     "Remove the referral.",
-  );
+  )
+  /* The code and the name always say the same. */
+  .transform((v) => {
+    const code = v.countryCode || countryCode(v.country);
+    return { ...v, countryCode: code, country: code ? countries[code] : v.country };
+  });
 export type Answers = z.output<typeof answersSchema>;
 export const submission = z.strictObject({
   answers: answersSchema,
@@ -158,6 +174,8 @@ export const labels: Record<Field, string> = {
   linkedin: "LinkedIn",
   social: "Other profile",
   city: "City",
+  region: "Region",
+  countryCode: "Country code",
   country: "Country",
   travel: "Travel",
   source: "Discovery",
