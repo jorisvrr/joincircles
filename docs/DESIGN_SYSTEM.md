@@ -38,6 +38,10 @@ The website is the public entrance to Circles, not a web version of the app. It 
 - **Reduce Motion.** All movement becomes short opacity fades; delays are zeroed; the Orbit, ambient light and spinners are static; the page transition keeps its crossfade without travel.
 - Reduced transparency and increased contrast are honoured.
 
+## Emails
+
+Emails have their own small system, with the same Orbit, serif and blue: see [Emails](EMAILS.md).
+
 ## Platform details
 
 - `viewport-fit=cover` with safe-area padding; `svh` for the landing, `dvh` for the flow; `interactive-widget=resizes-content` so the keyboard resizes the layout.

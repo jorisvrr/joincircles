@@ -1,0 +1,141 @@
+import { site } from "../site";
+import { problems, type Problem, type Vitals } from "../problems";
+import { action, facts, heading, letter, paragraph, statement, type Letter } from "./design";
+
+/** Every email Circles sends, or will send. Nothing here sends anything. */
+type Options = Pick<Letter, "contact" | "images">;
+type Applicant = { fullName: string; role: string; city: string; country: string };
+
+/**
+ * A first name for the greeting, or nothing. The address isn't verified yet, so nothing else the
+ * applicant typed goes into their email, and a "name" that could carry a message or link is left out.
+ */
+export function greetingName(fullName: string) {
+  const first = fullName.trim().split(/\s+/)[0] ?? "";
+  return /^[\p{L}\p{M}'’-]{1,24}$/u.test(first) ? first : "";
+}
+const greeting = (fullName: string) => {
+  const name = greetingName(fullName);
+  return paragraph(name ? `Hi ${name},` : "Hi,");
+};
+/** "in early 2027" reads well in a sentence; on its own it is "Early 2027". */
+export const moment = (timeframe: string) =>
+  timeframe.replace(/^(in|on|from|by) (?=\S)/i, "").replace(/^./u, (c) => c.toUpperCase());
+
+export function confirmation(person: Pick<Applicant, "fullName">, options: Options = {}) {
+  const name = greetingName(person.fullName);
+  return letter({
+    ...options,
+    subject: "We’ve received your application",
+    preview: "A person will read it in full. There’s nothing you need to do now.",
+    parts: [
+      heading(name ? `Thank you, ${name}.` : "Thank you."),
+      paragraph("Your application to Circles has arrived. A person will read it in full, and we’ll write to you once there’s a decision."),
+      paragraph("There’s nothing you need to do now."),
+    ],
+    note: {
+      text: "This address was used to apply at joincircles.vip. If that wasn’t you, reply and we’ll delete the application.",
+      link: { label: "Privacy", href: site.url + "/privacy" },
+    },
+  });
+}
+
+/** Sent once, after an approval is saved. No button: there is nothing to open yet. */
+export function acceptance(person: Pick<Applicant, "fullName">, timeframe: string, options: Options = {}) {
+  return letter({
+    ...options,
+    occasion: true,
+    subject: "Welcome to Circles.",
+    preview: `Your application has been approved. Access opens ${timeframe}.`,
+    parts: [
+      heading("You’re in."),
+      greeting(person.fullName),
+      paragraph("We’re pleased to let you know that your application to Circles has been approved."),
+      statement("Your access opens", moment(timeframe)),
+      paragraph("We’ll write to you then with everything you need to get started. Until that day, there’s nothing you need to do."),
+      paragraph("We look forward to welcoming you."),
+    ],
+  });
+}
+
+/** For later: when the platform opens. The only email to a member that has a button. */
+export function access(
+  person: Pick<Applicant, "fullName"> & { link: string; code: string; until: string },
+  options: Options = {},
+) {
+  return letter({
+    ...options,
+    occasion: true,
+    subject: "Your access to Circles",
+    preview: "Your place is ready.",
+    parts: [
+      heading("Come in."),
+      greeting(person.fullName),
+      paragraph("Circles is open, and your place is ready. Use the code below the first time you enter. It works once and is meant only for you."),
+      facts([["Access code", person.code], ["Valid until", person.until]]),
+      action("Enter Circles", person.link),
+    ],
+    note: { text: "We’ll never ask you for this code. If you didn’t expect this email, reply and let us know." },
+  });
+}
+/** For later: a member asked for a new password. */
+export function newPassword(person: { link: string; minutes: number }, options: Options = {}) {
+  return letter({
+    ...options,
+    subject: "Choose a new password",
+    preview: `This link works once, for ${person.minutes} minutes.`,
+    parts: [
+      heading("A new password."),
+      paragraph(`Someone, hopefully you, asked to change the password of your Circles account. The link works once, for ${person.minutes} minutes.`),
+      action("Choose a new password", person.link),
+    ],
+    note: { text: "If this wasn’t you, ignore this email. Your password stays as it is." },
+  });
+}
+
+/** To the founder: just enough to know who it is. Answers and contact details stay in the review room. */
+export function notification(person: Applicant, options: Options = {}) {
+  return letter({
+    ...options,
+    subject: "New Circles application",
+    preview: "Waiting in the review room.",
+    parts: [
+      heading("A new application."),
+      facts([["Name", person.fullName], ["Role", person.role], ["Based in", `${person.city}, ${person.country}`]]),
+      paragraph("The full application is waiting in the review room."),
+    ],
+    note: { text: "Open the review room from your own bookmark. This email never contains its address or a sign-in link." },
+  });
+}
+export function alert(problem: Problem, options: Options = {}) {
+  const { title, text } = problems[problem];
+  return letter({
+    ...options,
+    subject: "Circles needs attention",
+    preview: title + ".",
+    parts: [heading(title + "."), paragraph(text)],
+    note: { text: "Sent automatically by the Circles website." },
+  });
+}
+export function summary(v: Vitals, found: Problem[], options: Options = {}) {
+  const away = (v.turnedAway.rejected ?? 0) + (v.turnedAway.unavailable ?? 0);
+  const last = v.tasks.backup?.done;
+  return letter({
+    ...options,
+    subject: "Circles this week",
+    preview: found.length ? "Something needs attention." : "Everything is working.",
+    parts: [
+      heading("This week."),
+      paragraph(found.length ? found.map((p) => `Needs attention: ${problems[p].title}.`).join(" ") : "Everything is working."),
+      facts([
+        ["New applications", String(v.received)],
+        ["Waiting for a first look", String(v.waiting)],
+        ["Emails sent", `${v.emailed}, of which ${v.undelivered} not delivered`],
+        ["Submissions refused", String(away)],
+        ["Last backup", last ? new Date(last).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Amsterdam" }) : "None yet"],
+        ...(v.expiring ? ([["Deleted within a month", `${v.expiring}, 12 months after arriving`]] as [string, string][]) : []),
+      ]),
+    ],
+    note: { text: "This arrives every Monday. If it doesn’t, the automatic checks may have stopped." },
+  });
+}
