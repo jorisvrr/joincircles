@@ -65,7 +65,7 @@ export default async function Today() {
   return (
     <div className="page">
       <Head
-        eyebrow={date.format(now)}
+        eyebrow={<>{date.format(now)}{settings.beta && <small className="beta">Beta</small>}</>}
         title={`${greeting(now)}, ${first}`}
         actions={
           <>

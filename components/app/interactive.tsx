@@ -121,7 +121,7 @@ export function Composer({ name, avatar, gathering }: { name: string; avatar?: s
         <div className="btn-row">
           <button type="button" className="btn small" onClick={photos.choose} disabled={photos.busy || photos.full}>
             <Icon name="photo" />
-            {photos.busy ? "Preparing…" : "Photos"}
+            <span>{photos.busy ? "Preparing…" : "Photos"}</span>
           </button>
           <label className="field compact">
             <span className="sr-only">Who can see this</span>

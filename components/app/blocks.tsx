@@ -11,7 +11,7 @@ export function Head({
   back,
 }: {
   title: string;
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   actions?: ReactNode;
   back?: { href: string; label: string };
 }) {

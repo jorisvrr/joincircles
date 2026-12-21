@@ -3,9 +3,12 @@
  * Postgres with row-level security). Everyone here is fabricated: a founder, two applicants, someone
  * invited directly, and an anonymous visitor. Each step starts from what the earlier ones left.
  */
+import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import { application, email, fixture, lit, mailTo } from "./fixture";
+import { disaster, everything, rescue } from "./shared";
 import { totp } from "./totp.mjs";
 
 const password = "Fabricated-" + Math.random().toString(36).slice(2, 10) + "1";
@@ -674,6 +677,41 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(b.getByText("have been deleted", { exact: false })).toBeVisible();
       expect(fixture(`select (select count(*) from auth.users where id = ${lit(id)}) + (select count(*) from public.profiles where member_id = ${lit(id)})
         + (select count(*) from storage.objects where name like ${lit(id + "/%")})`).split("\n").pop()).toBe("0");
+    });
+    await test.step("22. Everything is lost, and comes back from the encrypted backup", async () => {
+      fixture("delete from intake.tasks where task = 'backup'");
+      rmSync(process.env.BACKUP_TEST_DIR!, { recursive: true, force: true });
+      const run = await a.request.get("/api/upkeep", { headers: { Authorization: "Bearer " + process.env.CRON_SECRET } });
+      expect(run.status()).toBe(200);
+      const file = join(process.env.BACKUP_TEST_DIR!, readdirSync(process.env.BACKUP_TEST_DIR!)[0]);
+      const sealed = readFileSync(file);
+      for (const words of [ada.email, "fabricated hello", ada.handle]) expect(sealed.includes(words)).toBe(false);
+      const before = everything();
+      expect(before).toContain(ada.handle);
+      disaster();
+      expect(everything()).not.toContain(ada.handle);
+      rescue("restore", file);
+      expect(everything()).toBe(before);
+      // Nobody was notified again, and nobody is still signed in. A new password by email opens it all.
+      await a.goto("/app/today");
+      await expect(a).toHaveURL(/\/app\?next=/);
+      await signIn(a, ada.email, password + "9");
+      await expect(a).not.toHaveURL(/\/app\/today/);
+      fixture("truncate intake.buckets");
+      await fetch("http://127.0.0.1:3382/reset");
+      await a.goto("/app/forgot");
+      await a.locator("[name=email]").fill(ada.email);
+      await a.getByRole("button", { name: /Send|Email/ }).click();
+      const link = (await email(ada.email, /password/i)).html.match(/href="([^"]*\/app\/password[^"]*)"/)![1].replaceAll(/&(amp|#38);/g, "&");
+      await a.goto(link.slice(link.indexOf("/app/password")));
+      await a.locator("[name=password]").fill(password + "8");
+      await a.getByRole("button", { name: "Save password" }).click();
+      await expect(a).toHaveURL(/\/app(\/today|\?)/);
+      await a.goto("/app/people/" + ada.handle);
+      await expect(a.getByText("Fabricated for a local test.")).toBeVisible();
+      await a.goto("/app/posts/" + post);
+      await expect(a.getByText("Fabricated note for", { exact: false }).first()).toBeVisible();
+      await loaded(a.locator(".post img").first());
     });
     expect(problems).toEqual([]);
   } finally {

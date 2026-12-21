@@ -5,10 +5,10 @@ export default defineConfig({
   workers: 1,
   timeout: 60000,
   use: { baseURL: "http://127.0.0.1:3381", reducedMotion: "reduce", actionTimeout: 15000, navigationTimeout: 20000 },
-  webServer: {
-    command: "npm run start -- -H 127.0.0.1 -p 3381",
-    url: "http://127.0.0.1:3381",
-  },
+  webServer: [
+    { command: "node tests/mail.mjs", url: "http://127.0.0.1:3382/emails" },
+    { command: "npm run start -- -H 127.0.0.1 -p 3381", url: "http://127.0.0.1:3381" },
+  ],
   projects: [
     {
       name: "chrome",
