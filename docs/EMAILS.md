@@ -39,7 +39,7 @@ blender -b -P design/email/logo.py -- axis frames 110 512
 python3 design/email/plates.py frames public/email
 ```
 
-`axis` turns the ring around the line through its blue point, so the point stays still and the logo is never mirrored. The two other directions, `turn` and `tumble`, are kept for comparison. Emails that were already sent keep loading the old files: never change or remove a file in `public/email` or `public/email-orbit.png`. Give a new version a new number.
+`axis` turns the ring around the line through its blue point, so the point stays still and the logo is never mirrored. The founder chose it in December 2026; the other two, `turn` and `tumble`, are kept for comparison. Emails that were already sent keep loading the old files: never change or remove a file in `public/email` or `public/email-orbit.png`. Give a new version a new number.
 
 ## The picture next to the sender
 
@@ -52,4 +52,4 @@ Nothing in an email’s code sets this. Each mail service decides, from its own 
 | Gmail, certain | [BIMI](https://knowledge.workspace.google.com/admin/security/set-up-bimi) with a certificate: a CMC needs 12 months of public logo use, a VMC a registered trademark (and is the only one Apple accepts) | Not yet possible, and roughly $1,400–1,750 a year |
 | Outlook | Its own Microsoft profiles; it doesn’t support BIMI | Not dependable |
 
-DNS on that date: SPF and DKIM are in place for Resend; DMARC is `p=none`, which only watches. BIMI needs `p=quarantine` or `reject`. Tighten it only after DMARC reports show that all genuine mail passes, forwarding included. Incoming mail for the domain goes through Namecheap’s forwarding (the MX records). Leave those and the SPF record at the root as they are, or that mail stops.
+DNS on that date: SPF and DKIM are in place for Resend; DMARC is `p=none`, which only watches. BIMI needs `p=quarantine` or `reject`. Tighten it only after DMARC reports show that all genuine mail passes, forwarding included. Incoming mail for the domain goes through Namecheap’s forwarding (the MX records). `hello@joincircles.vip`, the address in every footer, is a forwarder there (Domain List, Manage, Redirect Email), not a mailbox: it receives, and answers go out from the inbox it forwards to. Leave those and the SPF record at the root as they are, or that mail stops.
