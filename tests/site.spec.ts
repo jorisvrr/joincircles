@@ -1,85 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { AxeBuilder } from "@axe-core/playwright";
 import postgres from "postgres";
 import { example } from "./example";
-import { execFileSync } from "node:child_process";
 import { totp } from "./totp.mjs";
+import { capture, check, code, emails, fixture, password, reset, room, secret, services } from "./shared";
 
-function fixture(sql: string) {
-  if (
-    process.env.DATA_ENV !== "development" ||
-    !process.env.DATABASE_URL?.includes("@127.0.0.1:") ||
-    !process.env.TEST_PASSWORD ||
-    !(
-      process.env.PGHOST === "127.0.0.1" ||
-      process.env.PGHOST?.startsWith("/private/tmp/circles-")
-    )
-  )
-    throw Error("Use a disposable local database");
-  return execFileSync(
-    "psql",
-    [
-      "-XAt",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-c",
-      "select 1 from intake.test_fixture limit 0",
-      "-c",
-      sql,
-    ],
-    { encoding: "utf8" },
-  ).trim();
-}
-const check = async (page: Page) => {
-  /* Entrances fade in; judge contrast once they have settled. */
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (a) =>
-          a.playState !== "running" ||
-          a.effect?.getComputedTiming().iterations === Infinity,
-      ),
-  );
-  const axe = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
-  expect(
-    axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
-  ).toEqual([]);
-};
-async function capture(page: Page, name: string) {
-  if (process.env.CAPTURE)
-    await page.screenshot({
-      path: "docs/screenshots/" + name + ".png",
-      fullPage: true,
-    });
-}
-const room = "/" + process.env.REVIEW_PATH;
-const services = "http://127.0.0.1:3382";
-type Sent = { key: string; refused: boolean; to: string[]; from: string; subject: string; html: string; text: string; reply_to?: string };
-const emails = async (): Promise<Sent[]> => (await fetch(services + "/emails")).json();
-/** The key a phone would scan. */
-async function secret(page: Page) {
-  await page.getByText("Can’t scan it?").click();
-  return (await page.locator(".authenticator code").textContent())!;
-}
-async function password(page: Page, email = "reviewer@example.invalid", value = process.env.TEST_PASSWORD!) {
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
-  await page.locator("[name=email]").fill(email);
-  await page.locator("[name=password]").fill(value);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-async function code(page: Page, value: string) {
-  await page.getByLabel("One-time code").fill(value);
-  await page.getByRole("button", { name: /ontinue/ }).click();
-}
-test.beforeEach(async () => {
-  fixture(
-    "truncate intake.buckets, intake.history, intake.emails, intake.audit, intake.applications",
-  );
-  await fetch(services + "/reset");
-});
+test.beforeEach(reset);
 test("responsive landing, keyboard access and the handover", async ({
   page,
 }, info) => {
@@ -267,8 +192,14 @@ test("application, validation, recovery and private review", async ({
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
 
   /* Both emails go out once, and neither carries answers or the review room's address. */
-  await expect.poll(async () => (await emails()).length).toBe(2);
-  const [toApplicant, toFounder] = (await emails()).sort((a) =>
+  const about = async () => (await emails()).filter((e) => !e.key.startsWith("alert-"));
+  await expect.poll(async () => (await about()).length).toBe(2);
+  /* The submission that failed above was reported to the founder, once and without any detail. */
+  const alerts = (await emails()).filter((e) => e.key.startsWith("alert-"));
+  expect(alerts.map((e) => [e.subject, e.to])).toEqual([["Circles needs attention", ["founder@example.invalid"]]]);
+  expect(alerts[0].text).toContain("An application couldn’t be stored");
+  expect(alerts[0].html + alerts[0].text).not.toMatch(/Rowan|river@/);
+  const [toApplicant, toFounder] = (await about()).sort((a) =>
     a.to[0] === "river@example.invalid" ? -1 : 1,
   );
   expect(toApplicant.to).toEqual(["river@example.invalid"]);
@@ -459,7 +390,7 @@ test("the review room refuses everyone but a verified reviewer", async ({
     { action: "export", filters, batch: 0 },
     { action: "detail", id },
     { action: "activity", page: 0 },
-    { action: "resend", id },
+    { action: "resend", id, kind: "acceptance" },
     { action: "review", id, version, status: "Approved", note: "" },
     { action: "delete", id, version, confirm: "DELETE" },
   ];
@@ -638,7 +569,7 @@ test("a confirmation that fails can be sent again, and a repeat never sends twic
   await code(page, totp(await secret(page)));
   await page.getByRole("button", { name: data.answers.fullName }).click();
   await page.getByRole("button", { name: "Send now" }).click();
-  await expect(page.getByText("Confirmation sent.")).toBeVisible();
+  await expect(page.getByText("Confirmation email sent.")).toBeVisible();
   await expect(page.getByText(/^Sent \d/)).toBeVisible();
   expect((await submit()).status()).toBe(200);
   await page.waitForTimeout(500);

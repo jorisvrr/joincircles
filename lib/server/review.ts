@@ -3,8 +3,9 @@ import type postgres from "postgres";
 import { db } from "./database";
 import type { Application, Command } from "../review";
 import { csv } from "../review";
-import { blockers, environment, mailGaps } from "./config";
-import { mail } from "./mail";
+import { blockers, environment, launch, mailGaps, upkeepGaps } from "./config";
+import { claim, deliver, type Outcome as Sent, type Person } from "./mail";
+import { inspect, type Vitals } from "../problems";
 
 type Transaction = postgres.TransactionSql;
 /** Adds to the audit log in the same transaction as the action, so neither happens without the other. */
@@ -28,25 +29,52 @@ export async function started(actor: string, first: boolean) {
     await record(sql, "session.started", null);
   });
 }
-/** Tries the applicant's confirmation again when it didn't go out. */
-export async function resend(actor: string, id: string) {
-  const app = await db().begin(async (sql) => {
-    if (!(await permitted(sql, actor))) return null;
-    const [row] = await sql`select request_id,"fullName",email,role,city,country from intake.applications where id=${id}`;
-    if (row) await record(sql, "email.requested", id);
-    return row ?? undefined;
+const recipient = (sql: Transaction, id: string) =>
+  sql<(Person & { request_id: string })[]>`select request_id,"fullName",email,role,city,country from intake.applications where id=${id}`;
+
+/** Sends an applicant's email again, because a reviewer asked for it. */
+export async function resend(actor: string, id: string, kind: "confirmation" | "acceptance") {
+  if (mailGaps().length) return { status: 502 };
+  const found = await db().begin(async (sql) => {
+    if (!(await permitted(sql, actor))) return 403;
+    const [person] = await recipient(sql, id);
+    if (!person) return 404;
+    const [{ round }] = await sql`select intake.repeat_email(${id},${kind}) as round`;
+    if (!round) return 409;
+    await record(sql, "email.requested", id, kind === "acceptance" ? "Acceptance" : "Confirmation");
+    return { person, round: round as number };
   });
-  if (!app) return { status: app === null ? 403 : 404 };
-  const { request_id, ...person } = app as unknown as { request_id: string } & Parameters<typeof mail>[1];
-  return { status: (await mail(request_id, person, ["confirmation"])) ? 200 : 502 };
+  if (typeof found === "number") return { status: found };
+  const outcome = await deliver(id, kind, found.round, found.person);
+  return { status: outcome === "sent" ? 200 : 502 };
 }
 
 type Data = Exclude<Command["action"], "login" | "logout" | "enroll" | "verify" | "resend">;
-export async function execute(
+/**
+ * Runs a command. An approval reserves its acceptance email in the same transaction; the email goes
+ * out only after that has been committed.
+ */
+export async function execute(actor: string, command: Extract<Command, { action: Data }>) {
+  const { accepted, ...result } = await transact(actor, command);
+  if (!accepted) return result;
+  const acceptance: Sent =
+    typeof accepted === "string"
+      ? accepted
+      : await deliver(accepted.id, "acceptance", accepted.round, accepted.person).catch(() => "failed" as const);
+  return { ...result, data: { acceptance } };
+}
+type Outcome = {
+  status: number;
+  data?: unknown;
+  file?: string;
+  /** After a new approval: the email to send now, or why there is none. */
+  accepted?: { id: string; round: number; person: Person } | "already" | "off";
+};
+async function transact(
   actor: string,
   command: Extract<Command, { action: Data }>,
-) {
-  return db().begin(async (sql) => {
+): Promise<Outcome> {
+  return db().begin(async (sql): Promise<Outcome> => {
     if (!(await permitted(sql, actor))) return { status: 403 };
     switch (command.action) {
       case "activity": {
@@ -71,6 +99,7 @@ export async function execute(
         return { status: 200, data: { app: app.record, history, emails } };
       }
       case "review": {
+        const [before] = await sql`select status from intake.applications where id=${command.id}`;
         const [result] =
           await sql`select intake.review(${command.id},${command.version},${command.status},${command.note}) as ok`;
         if (result.ok)
@@ -80,7 +109,12 @@ export async function execute(
             command.id,
             "Status " + command.status + (command.note ? ", with a note" : ""),
           );
-        return { status: result.ok ? 200 : 409 };
+        if (!result.ok) return { status: 409 };
+        if (command.status !== "Approved" || before.status === "Approved") return { status: 200 };
+        if (mailGaps().length) return { status: 200, accepted: "off" };
+        const [person] = await recipient(sql, command.id);
+        const mine = await claim(sql, person.request_id, "acceptance");
+        return { status: 200, accepted: mine ? { ...mine, person } : "already" };
       }
       case "delete": {
         const result =
@@ -112,9 +146,22 @@ export async function execute(
         const distribution =
           await sql`select interest,count(*)::int as count from intake.applications,unnest(benefits) as interest ${where} group by interest order by count desc, interest`;
         const items =
-          await sql`select id,"fullName",email,city,country,role,status,source,created_at from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
+          await sql`select id,"fullName",email,city,country,role,status,source,created_at,
+            exists(select from intake.emails e where e.application_id=applications.id and e.kind<>'notification' and e.state in ('bounced','complained')) as undelivered
+            from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
         const counts = Object.fromEntries(byStatus.map((r) => [r.status, r.count]));
-        return { status: 200, data: { items, total, distribution, counts, waiting: blockers(), mail: mailGaps() } };
+        const [{ v }] = await sql<{ v: Vitals }[]>`select intake.vitals() as v`;
+        const gaps = upkeepGaps();
+        const health = {
+          gaps,
+          problems: gaps.length ? [] : inspect(v),
+          checked: v.tasks.check?.done ?? null,
+          backup: v.tasks.backup?.done ?? null,
+        };
+        return {
+          status: 200,
+          data: { items, total, distribution, counts, waiting: blockers(), mail: mailGaps(), launch: launch(), health },
+        };
       }
     }
   });

@@ -20,6 +20,7 @@ import {
   type Filters,
   type Results,
 } from "@/lib/review";
+import { problems } from "@/lib/problems";
 import { send as call } from "./send";
 
 type Status = (typeof statuses)[number];
@@ -52,7 +53,7 @@ const errors: Record<number, string> = {
   401: "Sign in with an authorised account.",
   403: "Access denied.",
   404: "This application no longer exists.",
-  409: "This record changed. Reopen it before making changes.",
+  409: "This changed in the meantime. Reopen it before making changes.",
   413: "This request is too large.",
   502: "The email couldn’t go out. Try again later.",
   429: "Too many attempts. Please wait 15 minutes before trying again.",
@@ -100,8 +101,194 @@ const actions: Record<string, string> = {
   "application.reviewed": "Reviewed an application",
   "application.deleted": "Deleted an application",
   "applications.exported": "Exported a CSV",
-  "email.requested": "Sent a confirmation again",
+  "applications.expired": "Deleted after 12 months",
+  "email.requested": "Sent an email again",
 };
+const names = { confirmation: "Confirmation", acceptance: "Acceptance" } as const;
+type Email = Detail["emails"][number];
+/** What happened to an email, and whether sending it (again) makes sense. */
+function delivery(email?: Email): { text: string; tone?: "ok" | "error"; again?: string } {
+  if (!email) return { text: "Not sent", again: "Send now" };
+  const at = stamp.format(new Date(email.updated_at));
+  switch (email.state) {
+    case "sending":
+      return Date.now() - new Date(email.updated_at).getTime() > 120_000
+        ? { text: "Not sent", again: "Send now" }
+        : { text: "Sending now" };
+    case "sent":
+      return { text: "Sent " + at, again: "Send again" };
+    case "delivered":
+      return { text: "Delivered " + at, tone: "ok", again: "Send again" };
+    case "delayed":
+      return { text: "Delayed. Their mail server hasn’t accepted it yet.", again: "Send again" };
+    case "failed":
+      return { text: "Couldn’t be sent " + at, tone: "error", again: "Send now" };
+    case "bounced":
+      return { text: "Not delivered. The address refused it.", tone: "error" };
+    case "complained":
+      return { text: "Marked as spam, so nothing more is sent.", tone: "error" };
+  }
+}
+/** The applicant's emails. Sending one again takes a second press, because it reaches a real person. */
+function Emails({
+  detail,
+  off,
+  resend,
+}: {
+  detail: Detail;
+  off: boolean;
+  resend: (kind: keyof typeof names) => void;
+}) {
+  const [asking, setAsking] = useState<string>();
+  const kinds = (["confirmation", "acceptance"] as const).filter(
+    (kind) =>
+      kind === "confirmation" ||
+      detail.app.status === "Approved" ||
+      detail.emails.some((e) => e.kind === kind),
+  );
+  return (
+    <section className="emails">
+      <h2 className="eyebrow">Emails to the applicant</h2>
+      <ul>
+        {kinds.map((kind) => {
+          const { text, tone, again } = delivery(detail.emails.find((e) => e.kind === kind));
+          const possible = again && !off && (kind !== "acceptance" || detail.app.status === "Approved");
+          return (
+            <li key={kind}>
+              <strong>{names[kind]}</strong>
+              <span className="muted" data-tone={tone}>
+                {text}
+              </span>
+              {possible && (
+                <button
+                  className="link"
+                  onBlur={() => setAsking(undefined)}
+                  onClick={() => {
+                    if (again === "Send again" && asking !== kind) return setAsking(kind);
+                    setAsking(undefined);
+                    resend(kind);
+                  }}
+                >
+                  {asking === kind ? "Confirm: send again" : again}
+                  <span className="sr-only"> ({names[kind].toLowerCase()} email)</span>
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {off && <p className="hint">Emails are off until their settings are in Vercel.</p>}
+    </section>
+  );
+}
+
+function Review({
+  detail,
+  launch,
+  off,
+  save,
+}: {
+  detail: Detail;
+  launch: string;
+  off: boolean;
+  save: (status: Status, note: string) => void;
+}) {
+  const { app } = detail;
+  const [status, setStatus] = useState<Status>(app.status);
+  const approving = status === "Approved" && app.status !== "Approved";
+  const before = detail.emails.find((e) => e.kind === "acceptance");
+  const sends = approving && !off && (!before || before.state === "failed");
+  return (
+    <form
+      className="card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(status, String(new FormData(e.currentTarget).get("note")).trim());
+      }}
+    >
+      <h2>Private review</h2>
+      <label className="control">
+        <span>Review status</span>
+        <select value={status} onChange={(e) => setStatus(e.target.value as Status)}>
+          {statuses.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </label>
+      <label className="control">
+        <span>Private note</span>
+        <textarea name="note" maxLength={3000} rows={3} placeholder="Factual and limited to the decision" />
+      </label>
+      <button className="button button-primary button-block">
+        {sends ? "Approve and send email" : "Save review"}
+      </button>
+      <p className="hint" aria-live="polite">
+        {sends
+          ? `Saves the approval, then emails the applicant that access opens ${launch}. No account is created yet.`
+          : approving && off
+            ? "Emails are off, so nothing is sent. No account is created."
+            : approving
+              ? "The acceptance email went out before and isn’t sent twice. No account is created."
+              : "Saving sends nothing to the applicant and creates no account."}
+      </p>
+    </form>
+  );
+}
+const accepted: Record<string, { text: string; ok: boolean }> = {
+  sent: { text: "Approved. The acceptance email has been sent.", ok: true },
+  failed: { text: "Approved, but the acceptance email couldn’t go out. Send it again under Emails.", ok: false },
+  already: { text: "Approved. The acceptance email went out before and wasn’t sent again.", ok: true },
+  off: { text: "Approved. Emails are off, so nothing was sent.", ok: true },
+};
+
+/** Whether the form, emails, backups and checks work, and what they still wait for. */
+function State({ results }: { results: Results }) {
+  const { waiting, mail, health } = results;
+  return (
+    <>
+      <p className="intake" data-tone={waiting.length ? undefined : "ok"}>
+        {waiting.length ? (
+          <>
+            The application form is <strong>closed</strong>. Still to set in Vercel: <Names list={waiting} />.
+          </>
+        ) : (
+          <>
+            The application form is <strong>open</strong>.
+          </>
+        )}
+      </p>
+      {mail.length > 0 && (
+        <p className="intake">
+          Emails are <strong>off</strong>. Still to set in Vercel: <Names list={mail} />.
+        </p>
+      )}
+      {health.gaps.length > 0 ? (
+        <p className="intake">
+          Backups and checks are <strong>off</strong>. Still to set in Vercel: <Names list={health.gaps} />.
+        </p>
+      ) : (
+        health.backup && (
+          <p className="intake" data-tone={health.problems.includes("backup") ? undefined : "ok"}>
+            Last backup <strong>{stamp.format(new Date(health.backup))}</strong>.
+          </p>
+        )
+      )}
+      {health.problems.map((problem) => (
+        <p className="intake" data-tone="error" key={problem}>
+          <strong>{problems[problem].title}.</strong> {problems[problem].text}
+        </p>
+      ))}
+    </>
+  );
+}
+/** The day the site deletes an application by itself: three days before it is 12 months old. */
+function deletion(created: string) {
+  const at = new Date(created);
+  at.setFullYear(at.getFullYear() + 1);
+  at.setDate(at.getDate() - 3);
+  return day.format(at);
+}
+
 /** The audit log: who did what in this room, and who was turned away. */
 function ActivityLog({
   log,
@@ -137,7 +324,7 @@ function ActivityLog({
                 {row.detail && <span>{row.detail}</span>}
               </span>
               <span className="muted">
-                {!row.actor ? "Not signed in" : row.actor === log.me ? "You" : "User " + row.actor.slice(0, 8)}
+                {row.action === "applications.expired" ? "Automatic" : !row.actor ? "Not signed in" : row.actor === log.me ? "You" : "User " + row.actor.slice(0, 8)}
               </span>
               <time className="muted" dateTime={row.at}>
                 {stamp.format(new Date(row.at))}
@@ -168,12 +355,11 @@ export default function Dashboard() {
   const [filters, setFilters] = useState<Filters>(empty);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(true);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; ok: boolean }>();
   const [confirming, setConfirming] = useState(false);
   const [activity, setActivity] = useState<Activity & { page: number }>();
   const listScroll = useRef(0);
   const app = detail?.app;
-  const confirmation = detail?.emails.find((e) => e.kind === "confirmation");
 
   /* Clears what is on screen, then lets the server decide what to show instead. */
   function leave() {
@@ -196,7 +382,7 @@ export default function Dashboard() {
     };
   }, []);
   async function run(command: Command) {
-    setMessage("");
+    setMessage(undefined);
     setBusy(true);
     try {
       const response = await call(command);
@@ -231,14 +417,16 @@ export default function Dashboard() {
           break;
         case "resend":
           setDetail(await (await call({ action: "detail", id: command.id })).json());
-          setMessage("Confirmation sent.");
+          setMessage({ text: names[command.kind] + " email sent.", ok: true });
           scroll = null;
           break;
-        case "review":
+        case "review": {
+          const { acceptance } = await response.json();
           setDetail(await (await call({ action: "detail", id: command.id })).json());
-          setMessage("Review saved.");
-          scroll = null;
+          setMessage(accepted[acceptance] ?? { text: "Review saved.", ok: true });
+          scroll = acceptance ? 0 : null;
           break;
+        }
         default: {
           const back = command.action === "list" && !!detail;
           const list =
@@ -251,16 +439,22 @@ export default function Dashboard() {
           setActivity(undefined);
           setFilters(list.filters);
           setPage(list.page);
-          if (command.action === "delete") setMessage("Application deleted.");
+          if (command.action === "delete") setMessage({ text: "Application deleted.", ok: true });
           if (back) scroll = listScroll.current;
         }
       }
       if (scroll !== null) requestAnimationFrame(() => window.scrollTo(0, scroll));
     } catch (status) {
       if (status === 401 || status === 403) return leave();
-      setMessage(
-        errors[Number(status)] || "Review service unavailable. Please try again.",
-      );
+      setMessage({
+        text: errors[Number(status)] || "Review service unavailable. Please try again.",
+        ok: false,
+      });
+      /* The attempt changed the email's state, so show that too. */
+      if (command.action === "resend" && status === 502)
+        await call({ action: "detail", id: command.id })
+          .then(async (r) => setDetail(await r.json()))
+          .catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -272,10 +466,10 @@ export default function Dashboard() {
   const alert = message && (
     <p
       className="banner"
-      role={/saved|deleted|sent/.test(message) ? "status" : "alert"}
-      data-tone={/saved|deleted|sent/.test(message) ? "ok" : "error"}
+      role={message.ok ? "status" : "alert"}
+      data-tone={message.ok ? "ok" : "error"}
     >
-      {message}
+      {message.text}
     </p>
   );
 
@@ -375,70 +569,33 @@ export default function Dashboard() {
                         <dd>Acknowledged {stamp.format(new Date(app.acknowledged_at))}</dd>
                       </div>
                       <div>
-                        <dt>Confirmation email</dt>
-                        <dd>
-                          {confirmation?.state === "sent" ? (
-                            "Sent " + stamp.format(new Date(confirmation.updated_at))
-                          ) : (
-                            <>
-                              Not sent{" "}
-                              <button className="link inline" onClick={() => run({ action: "resend", id: app.id })}>
-                                Send now
-                              </button>
-                            </>
-                          )}
-                        </dd>
-                      </div>
-                      <div>
                         <dt>News by email</dt>
                         <dd>{app.marketing ? "Opted in" : "No"}</dd>
+                      </div>
+                      <div>
+                        <dt>Automatic deletion</dt>
+                        <dd>{deletion(app.created_at)}</dd>
                       </div>
                     </dl>
                   </section>
                 </div>
                 <aside className="panel">
-                  <form
-                    className="card"
+                  <Review
                     key={app.version}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const f = new FormData(e.currentTarget);
-                      const status = f.get("status") as Status,
-                        note = String(f.get("note")).trim();
+                    detail={detail}
+                    launch={results.launch}
+                    off={results.mail.length > 0}
+                    save={(status, note) => {
                       if (status !== app.status || note)
-                        void run({
-                          action: "review",
-                          id: app.id,
-                          version: app.version,
-                          status,
-                          note,
-                        });
-                      else setMessage("Enter a note or change the status.");
+                        void run({ action: "review", id: app.id, version: app.version, status, note });
+                      else setMessage({ text: "Enter a note or change the status.", ok: false });
                     }}
-                  >
-                    <h2>Private review</h2>
-                    <label className="control">
-                      <span>Review status</span>
-                      <select name="status" defaultValue={app.status}>
-                        {statuses.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="control">
-                      <span>Private note</span>
-                      <textarea
-                        name="note"
-                        maxLength={3000}
-                        rows={3}
-                        placeholder="Factual and limited to the decision"
-                      />
-                    </label>
-                    <button className="button button-primary button-block">Save review</button>
-                    <p className="hint">
-                      Saving sends nothing to the applicant and creates no account.
-                    </p>
-                  </form>
+                  />
+                  <Emails
+                    detail={detail}
+                    off={results.mail.length > 0}
+                    resend={(kind) => run({ action: "resend", id: app.id, kind })}
+                  />
                   <section className="history">
                     <h2 className="eyebrow">History</h2>
                     {detail.history.length ? (
@@ -514,23 +671,7 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
-              <p className="intake" data-open={!results.waiting.length || undefined}>
-                {results.waiting.length ? (
-                  <>
-                    The application form is <strong>closed</strong>. Still to set in Vercel:{" "}
-                    <Names list={results.waiting} />.
-                  </>
-                ) : (
-                  <>
-                    The application form is <strong>open</strong>.
-                  </>
-                )}
-              </p>
-              {results.mail.length > 0 && (
-                <p className="intake">
-                  Emails are <strong>off</strong>. Still to set in Vercel: <Names list={results.mail} />.
-                </p>
-              )}
+              <State results={results} />
               <div className="tabs" role="group" aria-label="Status">
                 {(["", ...statuses] as const).map((s) => (
                   <button
@@ -634,6 +775,7 @@ export default function Dashboard() {
                         <span className="name">
                           <strong>{a.fullName}</strong>
                           <span className="muted">{a.email}</span>
+                          {a.undelivered && <span className="undelivered">Email not delivered</span>}
                         </span>
                         <span className="place">
                           {a.city}, {a.country}

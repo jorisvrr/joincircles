@@ -4,18 +4,32 @@ import { createHash, createHmac } from "node:crypto";
 import { environment, ready } from "./config";
 import type { Submission } from "../application";
 
-let client: postgres.Sql | undefined;
-export function db() {
-  if (!ready()) throw new Error("Database unavailable");
+function connect(url: string, max: number) {
   const ca = process.env.DATABASE_CA?.replace(/\\n/g, "\n");
-  return (client ??= postgres(process.env.DATABASE_URL!, {
+  return postgres(url, {
     prepare: false,
-    max: 2,
+    max,
     idle_timeout: 15,
     connect_timeout: 6,
     ssl: ca ? { ca, rejectUnauthorized: true } : false,
     onnotice: () => {},
-  }));
+  });
+}
+let client: postgres.Sql | undefined;
+export function db() {
+  if (!ready()) throw new Error("Database unavailable");
+  return (client ??= connect(process.env.DATABASE_URL!, 2));
+}
+let copyist: postgres.Sql | undefined;
+/** The backup's own login: it can read every application and change nothing. Only for scheduled work. */
+export function reader() {
+  if (!ready() || !process.env.BACKUP_DATABASE_URL)
+    throw new Error("Database unavailable");
+  return (copyist ??= connect(process.env.BACKUP_DATABASE_URL, 1));
+}
+/** Adds to today's total of submissions that were turned away. Nothing about the submission is kept. */
+export async function count(what: "unavailable" | "rejected" | "limited" | "conflict" | "bot") {
+  await db()`select intake.count_problem(${what})`;
 }
 const keyed = (value: string) =>
   createHmac("sha256", process.env.RATE_SECRET!).update(value).digest("hex");

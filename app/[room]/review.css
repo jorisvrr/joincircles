@@ -519,7 +519,8 @@
   gap: var(--s6);
 }
 .answers h2.eyebrow,
-.history h2.eyebrow {
+.history h2.eyebrow,
+.emails h2.eyebrow {
   font-size: 0.75rem;
   margin-bottom: var(--s2);
 }
@@ -706,8 +707,11 @@
   border-radius: 50%;
   background: var(--tertiary);
 }
-.intake[data-open]::before {
+.intake[data-tone="ok"]::before {
   background: #30d158;
+}
+.intake[data-tone="error"]::before {
+  background: var(--error);
 }
 .intake strong {
   color: var(--ink);
@@ -724,6 +728,47 @@
   min-height: 0;
   display: inline;
   text-align: left;
+}
+
+/* ───────── Emails to the applicant ───────── */
+.emails ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.emails li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s3);
+  align-items: center;
+  min-height: 60px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.emails strong {
+  align-self: end;
+  font-weight: 600;
+}
+.emails li .muted {
+  grid-row: 2;
+  align-self: start;
+  font-size: var(--text-footnote);
+}
+.emails li .muted[data-tone="error"],
+.applicant .undelivered {
+  color: var(--error);
+}
+.applicant .undelivered {
+  font-size: var(--text-footnote);
+}
+.emails .link {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  white-space: nowrap;
+}
+.emails .hint {
+  margin-top: var(--s2);
 }
 
 /* ───────── Second step of signing in ───────── */

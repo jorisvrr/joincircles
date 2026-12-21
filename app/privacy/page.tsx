@@ -113,17 +113,20 @@ export default async function Privacy({
             in Frankfurt, Germany, and stored in a database in London, United
             Kingdom, which the European Commission recognises as providing
             adequate data protection. Resend, a company in the United States,
-            delivers one confirmation to your email address and an alert to us
-            with your name, role, city and country. Your answers are never
-            emailed. For processing outside the EEA we require an adequacy
+            delivers a confirmation to your email address, an acceptance if
+            your application is approved, and an alert to us with your name,
+            role, city and country. It reports back whether an email arrived.
+            Your answers are never emailed. For processing outside the EEA we require an adequacy
             decision or appropriate safeguards such as EU standard contractual
             clauses. Contact us for details or a copy of the safeguards.
             Visiting external links is subject to those sites’ policies.
           </p>
           <p>
-            We plan to delete applications, notes and preferences within 12
-            months of submission, or sooner if no longer necessary. Encrypted
-            backup copies expire within a further 30 days. If you’re accepted,
+            Applications, notes and preferences are deleted automatically
+            within 12 months of submission, or sooner if no longer necessary.
+            Every day we make an encrypted backup, which Vercel stores in
+            Frankfurt and only we can open. Each copy is deleted automatically
+            within 30 days. If you’re accepted,
             we use your application to prepare your member account, such as your
             name, place, work and links, so you don’t have to enter it again.
             You choose what other members can see. What becomes part of your
