@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+
+const dev = process.env.NODE_ENV === "development";
+const supabaseUrl = URL.parse(process.env.SUPABASE_URL ?? "");
+const supabase = supabaseUrl ? supabaseUrl.origin : "";
+const realtime = supabaseUrl ? supabaseUrl.origin.replace(/^http/, "ws") : "";
 /* Read at build time and kept in the server's own route table, never in anything a browser gets. */
 const room = /^[a-z0-9-]{12,64}$/.test(process.env.REVIEW_PATH ?? "")
   ? process.env.REVIEW_PATH
@@ -28,11 +33,21 @@ const config: NextConfig = {
           },
           {
             key: "Content-Security-Policy",
-            value:
-              "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'" +
-              (process.env.NODE_ENV === "development"
-                ? " 'unsafe-eval'; connect-src 'self' ws:"
-                : ""),
+            value: [
+              "default-src 'self'",
+              "base-uri 'none'",
+              "frame-ancestors 'none'",
+              "form-action 'self'",
+              "object-src 'none'",
+              "worker-src 'self'",
+              "manifest-src 'self'",
+              /* Member photos are private Storage objects served through signed URLs. */
+              `img-src 'self' data: blob: ${supabase}`.trim(),
+              "style-src 'self' 'unsafe-inline'",
+              "script-src 'self' 'unsafe-inline'" + (dev ? " 'unsafe-eval'" : ""),
+              /* Realtime (WebSocket) and Storage uploads go straight to Supabase with the member's token. */
+              `connect-src 'self' ${supabase} ${realtime}${dev ? " ws:" : ""}`.trim(),
+            ].join("; "),
           },
         ],
       },
@@ -48,6 +63,14 @@ const config: NextConfig = {
         /* City suggestions. New data gets a new folder, so these never change. */
         source: "/places/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        /* The service worker must always be fresh, and may control the whole origin. */
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
       },
       {
         /* The review room and the API never belong in a search index. */

@@ -39,18 +39,19 @@ function address(headers: Headers) {
     : "local";
   return ip || "unknown";
 }
-/** At most eight attempts per 15 minutes from one address. */
+/** At most eight attempts per 15 minutes from one address, or more where people share one. */
 export async function allowed(
   headers: Headers,
-  action: "application" | "login",
+  action: "application" | "login" | "member" | "join" | "reset",
+  ceiling = 8,
 ) {
   const [row] =
-    await db()`select intake.attempt(${environment()},${keyed(action + ":" + address(headers))}) as ok`;
+    await db()`select intake.attempt(${environment()},${keyed(action + ":" + address(headers))},${ceiling}::int) as ok`;
   return row.ok === true;
 }
 /** The same limit for one account, however many addresses the attempts come from. */
 export async function allowedFor(
-  action: "account" | "code",
+  action: "account" | "code" | "member-account" | "join-account" | "reset-account",
   who: string,
   ceiling: number,
 ) {
@@ -58,13 +59,18 @@ export async function allowedFor(
     await db()`select intake.attempt(${environment()},${keyed(action + ":" + who)},${ceiling}::int) as ok`;
   return row.ok === true;
 }
+/** A short keyed code for where a request came from: enough to recognise a repeat, never the address. */
+export const origins = (headers: Headers) => keyed("source:" + address(headers)).slice(0, 8);
+/** An access code as it is stored: keyed, and tied to the address it was sent to. */
+export const accessHash = (email: string, code: string) =>
+  keyed("access:" + email.trim().toLowerCase() + ":" + code);
 /** Writes a refusal to the audit log. The source is a short keyed code, never the address itself. */
 export async function refused(
   what: "signin.refused" | "signin.limited" | "code.refused" | "access.denied",
   headers: Headers,
   who?: string,
 ) {
-  const source = "Source " + keyed("source:" + address(headers)).slice(0, 8);
+  const source = "Source " + origins(headers);
   await db()`select intake.record_refusal(${what},${who ?? null},${source})`;
 }
 export async function store(data: Submission) {

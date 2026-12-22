@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Orbit } from "@/components/brand";
 import type { Stage } from "@/lib/server/session";
-import { send } from "./send";
+import { codeOf, send } from "./send";
 
 const errors: Record<Exclude<Stage, "ready">, Record<number, string>> = {
   password: {
@@ -35,8 +35,8 @@ export default function SignIn({ start }: { start: Stage }) {
     setMessage("");
     try {
       await work();
-    } catch (status) {
-      const code = Number(status);
+    } catch (error) {
+      const code = codeOf(error);
       setMessage(
         (at !== "ready" && errors[at][code]) ||
           general[code] ||

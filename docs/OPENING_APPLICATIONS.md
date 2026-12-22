@@ -245,7 +245,7 @@ Open your bookmark and sign in with a one-time code. You are signed out after 30
 
 ## Try it on your own computer first
 
-With Docker running, from the project folder:
+With Docker running and the Supabase CLI installed, from the project folder:
 
 ```sh
 npm ci

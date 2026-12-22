@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { example } from "./example";
 import { totp } from "./totp.mjs";
-import { capture, check, code, emails, fixture, password, reset, room, secret, services } from "./shared";
+import { capture, check, code, emails, fixture, idOf, password, reset, room, secret, services } from "./shared";
 
 test.beforeEach(reset);
 test("responsive landing, keyboard access and the handover", async ({
@@ -263,7 +263,7 @@ test("application, validation, recovery and private review", async ({
   await expect(
     page.getByText("Follow up in spring", { exact: true }),
   ).toBeVisible();
-  await button("Applications");
+  await page.getByRole("article").getByRole("button", { name: "Applications" }).click();
   await expect(tab("Waitlisted 1")).toBeVisible();
   /* The Received tab is still selected, so the waitlisted application has left it. */
   await expect(page.getByText("No matches")).toBeVisible();
@@ -285,8 +285,8 @@ test("application, validation, recovery and private review", async ({
   await expect(page.getByText("Application deleted.")).toBeVisible();
   await expect(page.getByText("No applications yet")).toBeVisible();
   expect(fixture("select count(*) from intake.history")).toBe("0");
-  await button("Activity");
-  await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
+  await button("Security");
+  await button("Review room");
   for (const entry of [
     "Deleted an application",
     "Exported a CSV",
@@ -303,7 +303,7 @@ test("application, validation, recovery and private review", async ({
   await expect(page.locator(".activity")).not.toContainText("Rowan");
   await check(page);
   await capture(page, info.project.name + "-activity");
-  await page.locator(".activity").getByRole("button", { name: "Applications" }).click();
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Applications" }).click();
   await expect(page.getByText("No applications yet")).toBeVisible();
   await button("Sign out");
   await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
@@ -394,6 +394,13 @@ test("the review room refuses everyone but a verified reviewer", async ({
     { action: "resend", id, kind: "acceptance" },
     { action: "review", id, version, status: "Approved", note: "" },
     { action: "delete", id, version, confirm: "DELETE" },
+    /* The member platform's own commands, a few of each kind. */
+    { action: "members", search: "", status: "", page: 0 },
+    { action: "invite", id, cohort: "", send: true },
+    { action: "reports", status: "" },
+    { action: "figures", since: "2026-12-01", until: "2026-12-21" },
+    { action: "change-setting", setting: "maintenance", value: true },
+    { action: "operations" },
   ];
   const headers = { Origin: baseURL!, "Sec-Fetch-Site": "same-origin" };
   const cookie = (value: string) => ({ ...headers, Cookie: "circles-review=" + value });
@@ -425,7 +432,7 @@ test("the review room refuses everyone but a verified reviewer", async ({
   expect(await anonymous.text()).not.toContain("example.invalid");
   await refusesAll(headers, 401);
   await refusesAll(cookie("forged"), 401);
-  const unsigned = [{ alg: "none" }, { sub: "22222222-2222-4222-8222-222222222222", aal: "aal2", exp: 4e9 }]
+  const unsigned = [{ alg: "none" }, { sub: idOf(), aal: "aal2", exp: 4e9 }]
     .map((v) => Buffer.from(JSON.stringify(v)).toString("base64url"))
     .join(".");
   await refusesAll(cookie(unsigned + "."), 401);
@@ -471,12 +478,13 @@ test("the review room refuses everyone but a verified reviewer", async ({
   expect((await post({ action: "enroll" }, cookie(full.value))).status).toBe(403);
 
   /* Taken off the allowlist: refused at once, although the session is still valid at Supabase. */
-  const admin = "'22222222-2222-4222-8222-222222222222'";
-  fixture(`delete from intake.admins where user_id=${admin}`);
+  const admin = "'" + idOf() + "'";
+  fixture(`create table intake.test_staff as select * from admin.staff where user_id=${admin};
+    delete from admin.staff where user_id=${admin}; delete from intake.admins where user_id=${admin}`);
   try {
     expect((await post(everything[2], cookie(full.value))).status).toBe(401);
   } finally {
-    fixture(`insert into intake.admins values (${admin})`);
+    fixture(`insert into intake.admins values (${admin}); insert into admin.staff select * from intake.test_staff; drop table intake.test_staff`);
   }
   /* That refusal also ended the session, so the copied cookie stays useless. */
   await refusesAll(cookie(full.value), 401);
@@ -529,7 +537,7 @@ test("the database protects itself", async ({ request, baseURL }) => {
     await refused(sql`select intake.record('application.opened',${id},'')`);
     await refused(sql`select intake.record_refusal('application.deleted',null,'')`);
     await sql.begin(async (tx) => {
-      await tx`select set_config('circles.reviewer','33333333-3333-4333-8333-333333333333',true)`;
+      await tx`select set_config('circles.reviewer',${idOf("outsider@example.invalid")},true)`;
       expect(await tx`select * from intake.applications`).toHaveLength(0);
     });
     /* Even a reviewer can't rewrite the log, add themselves to the allowlist or forge an entry. */
@@ -545,7 +553,7 @@ test("the database protects itself", async ({ request, baseURL }) => {
     ])
       await refused(
         sql.begin(async (tx) => {
-          await tx`select set_config('circles.reviewer','22222222-2222-4222-8222-222222222222',true)`;
+          await tx`select set_config('circles.reviewer',${idOf()},true)`;
           expect(await tx`select 1 from intake.applications`).toHaveLength(1);
           await tx.unsafe(query);
         }),

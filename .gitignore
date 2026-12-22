@@ -14,5 +14,9 @@ playwright-report/
 test-results/
 coverage/
 next-env.d.ts
+
+# Supabase CLI state
+supabase/.temp/
+supabase/.branches/
 *.age
 email-previews/

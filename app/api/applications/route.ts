@@ -4,6 +4,7 @@ import { submission } from "@/lib/application";
 import { blockers, intake } from "@/lib/server/config";
 import { allowed, count, store } from "@/lib/server/database";
 import { alert, mail } from "@/lib/server/mail";
+import { applicationsWelcome } from "@/lib/server/switches";
 
 function result(status: number) {
   return Response.json(
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
   if (!request.body || Number(h.get("content-length")) > 32768)
     return result(413);
   try {
+    /* Closed in the review room. Someone who was already filling it in keeps their answers. */
+    if (!(await applicationsWelcome())) return result(503);
     if (!(await allowed(h, "application"))) return refuse(429, "limited");
     const reader = request.body.getReader();
     let body = Buffer.alloc(0);

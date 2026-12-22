@@ -4,22 +4,41 @@ import { backup } from "./backup";
 import { mailGaps, upkeepGaps } from "./config";
 import { db, reader } from "./database";
 import { reason } from "./reason";
-import { alert, mail, summary, type Kind, type Person } from "./mail";
+import { alert, contact, mail, summary, type Kind, type Person } from "./mail";
+import { sendToMember } from "./member-mail";
+import { eraseMember } from "./leave";
+import { copyPhotos } from "./photos";
+import { platform } from "./platform";
+import { sendAnnouncements } from "./staff";
+import { updates } from "../emails/letters";
+import { site } from "../site";
 
 export async function vitals(): Promise<Vitals> {
   const [row] = await db()`select intake.vitals() as v`;
-  return row.v;
+  if (!platform()) return row.v;
+  const [more] = await db()`select admin.vitals() as m`;
+  return { ...row.v, platform: more.m };
+}
+/** What each part of the platform keeps no longer than promised. */
+async function expire() {
+  await db()`select intake.expire()`;
+  if (!platform()) return;
+  await db()`select admin.expire()`;
+  for (const { id } of await db()`select id from admin.departed() id`) await eraseMember(id);
 }
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Runs a task if it hasn't succeeded since `after`. One that fails is tried again on a later run. */
-async function due(task: "backup" | "retention" | "summary", after: Date, work: () => Promise<unknown>) {
+/** A task that returns "later" has done part of its work and goes on at the next run, without counting as failed. */
+async function due(task: "backup" | "photos" | "retention" | "summary", after: Date, work: () => Promise<unknown>) {
   const [row] = await db()`select intake.claim_task(${task},${after}) as mine`;
   if (!row.mine) return;
   let ok = false;
   let why = "";
   try {
-    ok = (await work()) !== false;
+    const result = await work();
+    if (result === "later") return;
+    ok = result !== false;
   } catch (error) {
     why = " " + reason(error);
   }
@@ -51,6 +70,18 @@ async function resendUnsent() {
     await mail(request_id as string, person as unknown as Person, [kind as Kind]);
 }
 
+/** One quiet email to members who asked for it and have something waiting; and news that is still to go. */
+async function writeToMembers() {
+  if (!platform() || mailGaps().length) return;
+  const rows = await db()`select * from admin.claim_updates()`;
+  for (const row of rows) {
+    const letter = updates({ firstName: row.first_name, waiting: row.waiting, link: site.url + "/app/notifications" }, { contact: contact() });
+    await sendToMember(row.member, row.address, "updates", letter, row.key);
+    await pause(600);
+  }
+  await sendAnnouncements();
+}
+
 async function signInAnswers() {
   try {
     const response = await fetch(process.env.SUPABASE_URL + "/auth/v1/health", {
@@ -76,12 +107,20 @@ export async function upkeep() {
     await alert("database", 6);
     return false;
   }
-  await due("retention", latest(2), () => db()`select intake.expire()`);
-  if (!upkeepGaps().length) await due("backup", latest(2), backup);
+  await due("retention", latest(2), expire);
+  if (!upkeepGaps().length) {
+    await due("backup", latest(2), backup);
+    if (platform() && process.env.SUPABASE_SECRET_KEY) await due("photos", latest(2), copyPhotos);
+  }
   try {
     if (process.env.BACKUP_DATABASE_URL) await resendUnsent();
   } catch (error) {
     console.error("emails.retry_failed " + reason(error));
+  }
+  try {
+    await writeToMembers();
+  } catch (error) {
+    console.error("members.mail_failed " + reason(error));
   }
   const now = await vitals();
   const found = diagnose(now);

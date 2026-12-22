@@ -6,9 +6,11 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { example } from "./example";
 import { totp } from "./totp.mjs";
-import { capture, check, code, emails, fixture, password, reset, room, secret } from "./shared";
+import { capture, check, code, disaster, emails, everything, fixture, idOf, password, rescue, reset, room, secret } from "./shared";
 
 const vault = process.env.BACKUP_TEST_DIR!;
+/** The database backups; photo copies, if a member platform left photos behind, sit beside them in a folder. */
+const backups = () => readdirSync(vault).filter((name) => name.endsWith(".age"));
 test.beforeEach(async () => {
   await reset();
   rmSync(vault, { recursive: true, force: true });
@@ -57,6 +59,12 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "Applications", exact: true })).toBeVisible();
 }
 const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).click();
+/** Back to the list of applications, from anywhere in the room. */
+const list = (page: Page) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Applications" }).click();
+const log = async (page: Page) => {
+  await page.getByRole("button", { name: "Security", exact: true }).click();
+  await page.getByRole("button", { name: "Review room", exact: true }).click();
+};
 const row = (page: Page, name: string) => page.locator(".emails li").filter({ hasText: name });
 
 test("approving sends one acceptance email, after the decision is saved", async ({ page, request }, info) => {
@@ -67,6 +75,7 @@ test("approving sends one acceptance email, after the decision is saved", async 
   await expect(row(page, "Acceptance")).toHaveCount(0);
   await expect(page.getByText("Saving sends nothing to the applicant")).toBeVisible();
   await page.getByLabel("Review status").selectOption("Approved");
+  await page.getByRole("radio", { name: /Approve, access later/ }).check();
   await expect(page.getByText("access opens in early 2027. No account is created yet.")).toBeVisible();
   await check(page);
   await capture(page, info.project.name + "-approving");
@@ -94,6 +103,7 @@ test("approving sends one acceptance email, after the decision is saved", async 
   await expect(page.locator(".who .pill")).toHaveText("Waitlisted");
   await expect(row(page, "Acceptance").getByRole("button")).toHaveCount(0);
   await page.getByLabel("Review status").selectOption("Approved");
+  await page.getByRole("radio", { name: /Approve, access later/ }).check();
   await press(page, "Save review");
   await expect(page.getByText("went out before and wasn’t sent again.")).toBeVisible();
   expect(await accepted()).toHaveLength(1);
@@ -114,12 +124,12 @@ test("approving sends one acceptance email, after the decision is saved", async 
   const tags = { application: id, kind: "acceptance" };
   expect(await report(request, "email.bounced", { ...tags, round: "1" })).toBe(200);
   expect(await report(request, "email.delivered", { ...tags, round: "2" })).toBe(200);
-  await press(page, "Applications");
+  await list(page);
   await expect(page.getByRole("heading", { name: "Applications", exact: true })).toBeVisible();
   await expect(page.getByText("Email not delivered")).toHaveCount(0);
   await page.getByText("River Example").click();
   await expect(row(page, "Acceptance")).toContainText(/Delivered \d/);
-  await press(page, "Activity");
+  await log(page);
   await expect(page.locator(".activity li", { hasText: "Sent an email again" }).first()).toContainText("Acceptance");
 });
 
@@ -129,6 +139,7 @@ test("an approval that can't be saved sends nothing, and a failed email is sent 
   await page.getByText("River Example").click();
   const approve = async () => {
     await page.getByLabel("Review status").selectOption("Approved");
+  await page.getByRole("radio", { name: /Approve, access later/ }).check();
     await press(page, "Approve and send email");
   };
   /* Someone else changed it first. */
@@ -138,7 +149,7 @@ test("an approval that can't be saved sends nothing, and a failed email is sent 
   expect(fixture("select status from intake.applications")).toBe("Received");
   expect(await sent(id + "-acceptance")).toHaveLength(0);
 
-  await press(page, "Applications");
+  await list(page);
   await page.getByRole("button", { name: "River Example" }).click();
   await approve();
   await expect(page.getByText("the acceptance email couldn’t go out")).toBeVisible();
@@ -223,7 +234,7 @@ test("the schedule deletes after 12 months, makes a backup and reports, once", a
   const old = await submit(request, "old@example.invalid");
   const age = (id: string, value: string) =>
     fixture(`update intake.applications set created_at=now()-interval '${value}' where id='${id}'`);
-  fixture(`insert into intake.history(application_id,reviewer,previous,status,note) values('${old}','22222222-2222-4222-8222-222222222222','Received','Declined','x')`);
+  fixture(`insert into intake.history(application_id,reviewer,previous,status,note) values('${old}','${idOf()}','Received','Declined','x')`);
   age(kept, "11 months 20 days");
   age(old, "12 months");
   expect((await Promise.all([upkeep(request), upkeep(request)])).sort()).toEqual([200, 200]);
@@ -231,7 +242,7 @@ test("the schedule deletes after 12 months, makes a backup and reports, once", a
   expect(fixture("select count(*) from intake.history")).toBe("0");
   expect(fixture(`select count(*) from intake.emails where application_id='${old}'`)).toBe("0");
   expect(fixture("select action||' '||detail from intake.audit")).toBe("applications.expired 1 application");
-  expect(readdirSync(vault)).toHaveLength(1);
+  expect(backups()).toHaveLength(1);
   const [weekly, ...more] = await sent("summary-");
   expect(more).toHaveLength(0);
   expect(weekly.to).toEqual(["founder@example.invalid"]);
@@ -242,52 +253,52 @@ test("the schedule deletes after 12 months, makes a backup and reports, once", a
 
   /* Nothing is due any more, so a next run only checks. */
   expect(await upkeep(request)).toBe(200);
-  expect(readdirSync(vault)).toHaveLength(1);
+  expect(backups()).toHaveLength(1);
   later();
   expect(await upkeep(request)).toBe(200);
   expect(fixture("select count(*) from intake.applications")).toBe("1");
 
   await signIn(page);
   await expect(page.getByText(/^Last backup/)).toBeVisible();
-  await press(page, "Activity");
+  await log(page);
   await expect(page.locator(".activity li", { hasText: "Deleted after 12 months" })).toContainText("Automatic");
 });
 
 test("a backup opens only with the private key and restores everything", async ({ request }) => {
   await submit(request);
   fixture("update intake.applications set projects='Zoë’s “atlas” 東京\n=1+1',status='Approved'");
-  fixture(`insert into intake.history(application_id,reviewer,previous,status,note) select id,'22222222-2222-4222-8222-222222222222','Received','Approved','A note' from intake.applications`);
+  fixture(`insert into intake.history(application_id,reviewer,previous,status,note) select id,'${idOf()}','Received','Approved','A note' from intake.applications`);
   fixture("insert into intake.audit(action) values('session.started'),('session.started')");
   expect(await upkeep(request)).toBe(200);
-  const file = join(vault, readdirSync(vault)[0]);
+  const file = join(vault, backups()[0]);
   const bytes = readFileSync(file);
   expect(bytes.subarray(0, 21).toString()).toBe("age-encryption.org/v1");
   expect(bytes.includes("river@")).toBe(false);
-  const run = (command: string, env: Record<string, string> = {}) =>
-    execFileSync("node", ["scripts/backup.mjs", command, file], { encoding: "utf8", stdio: "pipe", env: { ...process.env, ...env } });
-
-  const report = run("check");
-  expect(report).toMatch(/applications 1\n/);
-  expect(report).toMatch(/audit\s+2\n/);
+  const report = rescue("check", file);
+  expect(report).toMatch(/applications +1\n/);
+  expect(report).toMatch(/audit +2\n/);
+  expect(report).toMatch(/public\.members +\d+\n/);
   expect(report).not.toMatch(/River|river@|atlas/);
   const other = execFileSync("node", ["-e", 'import("age-encryption").then((a)=>a.generateX25519Identity()).then(console.log)'], { encoding: "utf8" }).trim();
-  expect(() => run("check", { BACKUP_PRIVATE_KEY: other })).toThrow(/doesn't open this file/);
+  expect(() => rescue("check", file, { BACKUP_PRIVATE_KEY: other })).toThrow(/doesn't open this file/);
 
-  const owner = `postgres://${process.env.PGUSER}:${process.env.PGPASSWORD}@127.0.0.1:${process.env.PGPORT ?? 5432}/postgres`;
-  const everything = () =>
-    ["applications", "history", "emails", "audit", "problems"]
-      .map((t) => fixture(`select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text),'[]') from intake.${t} t`))
-      .join("\n");
   const before = everything();
   expect(before).toContain("東京");
   /* It refuses to mix with what is there. */
-  expect(() => run("restore", { RESTORE_DATABASE_URL: owner })).toThrow(/already has rows/);
+  expect(() => rescue("restore", file)).toThrow(/already has rows/);
   expect(everything()).toBe(before);
-  fixture("truncate intake.history, intake.emails, intake.audit, intake.applications, intake.problems restart identity");
-  run("restore", { RESTORE_DATABASE_URL: owner });
-  expect(everything()).toBe(before);
-  fixture("insert into intake.audit(action) values('session.started')");
-  expect(fixture("select count(*) from intake.audit")).toBe("3");
+  const passwords = fixture("select string_agg(format('update auth.users set encrypted_password=%L where id=%L', encrypted_password, id), ';') from auth.users");
+  disaster();
+  try {
+    rescue("restore", file);
+    expect(everything()).toBe(before);
+    fixture("insert into intake.audit(action) values('session.started')");
+    expect(fixture("select count(*) from intake.audit")).toBe("3");
+    /* A backup never holds a password, so nobody can sign in with an old one. */
+    expect(fixture("select count(*) from auth.users where coalesce(encrypted_password,'')<>''")).toBe("0");
+  } finally {
+    fixture(passwords);
+  }
 });
 
 test("problems are reported once, without personal details", async ({ request }) => {
@@ -309,7 +320,7 @@ test("problems are reported once, without personal details", async ({ request })
   }
   fixture("update intake.tasks set tried_at=now()-interval '11 minutes' where task='backup'");
   expect(await upkeep(request)).toBe(200);
-  expect(readdirSync(vault)).toHaveLength(1);
+  expect(backups()).toHaveLength(1);
   expect(fixture("select attempts from intake.tasks where task='backup'")).toBe("0");
 
   /* Refused submissions are only counted; enough of them raise an alert. */
@@ -374,4 +385,11 @@ test("the backup login can read and nothing else", async ({ request }) => {
     await copy.end();
     await web.end();
   }
+});
+
+test("an outside monitor gets a plain answer and nothing more", async ({ request }) => {
+  const answer = await request.get("/api/up");
+  expect(answer.status()).toBe(200);
+  expect(await answer.json()).toEqual({ ok: true });
+  expect(answer.headers()["cache-control"]).toBe("no-store");
 });

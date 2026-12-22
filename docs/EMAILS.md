@@ -1,14 +1,17 @@
 # Emails
 
-Every email is one letter: a black plate with the turning Orbit, then text set like correspondence on off-white. The parts are in [lib/emails/design.ts](../lib/emails/design.ts), the words in [lib/emails/letters.ts](../lib/emails/letters.ts), and sending, retries and duplicate prevention in [lib/server/mail.ts](../lib/server/mail.ts). Nothing in `lib/emails` sends anything.
+Every email is one letter: a black plate with the turning Orbit, then text set like correspondence on off-white. The parts are in [lib/emails/design.ts](../lib/emails/design.ts), the words in [lib/emails/letters.ts](../lib/emails/letters.ts), and sending, retries and duplicate prevention in [lib/server/mail.ts](../lib/server/mail.ts). Emails to members go through [lib/server/member-mail.ts](../lib/server/member-mail.ts), which keeps a record of each without its text. Nothing in `lib/emails` sends anything. Member emails go out only while the [platform](PLATFORM.md) is open.
 
 | Email | Goes to | Sent |
 | --- | --- | --- |
 | Confirmation, “Thank you, …” | Applicant | After an application is stored |
 | Acceptance, “You’re in.” | Applicant | After an approval is saved |
 | New application, alert, weekly summary | Founder | By the website |
-| Access, “Come in.” | Member | **Not yet.** Designed for when the platform opens |
-| New password | Member | **Not yet.** The same |
+| Access, “Come in.” | Someone invited | With their code, when you invite them. During the beta it says they are among the first |
+| Welcome | Member | Once, when their profile is finished |
+| New password, password changed | Member | When they ask for it, and after it changed |
+| Announcement | Members who want them | When you tick **Also by email** |
+| Updates | Members who turned it on | At most one a day, only a number and a link |
 
 ## Design
 

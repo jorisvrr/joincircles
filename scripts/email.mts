@@ -22,8 +22,9 @@ async function test() {
   const key = process.env.RESEND_API_KEY ?? (await ask("Paste a Resend API key (it stays hidden), then press Enter: ", true));
   const to = await ask("Your own test address: ");
   if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) throw new Error("One address, please.");
-  if ((await ask(`Send 7 test emails to ${to} and nobody else? Type yes: `)) !== "yes") return console.log("Nothing sent.");
-  for (const [name, email] of Object.entries(samples(images))) {
+  const all = Object.entries(samples(images));
+  if ((await ask(`Send ${all.length} test emails to ${to} and nobody else? Type yes: `)) !== "yes") return console.log("Nothing sent.");
+  for (const [name, email] of all) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },

@@ -1,0 +1,23 @@
+# An outside look at joincircles.vip every 30 minutes. When the site or its database doesn't answer,
+# the run fails and GitHub emails you (Settings, Notifications, Actions: failed workflows).
+# It catches what the site's own alerts can't: Vercel or the whole site being down. Free for public repositories.
+name: Is the site up
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Home page, application form and database
+        run: |
+          look() {
+            curl -fsS --max-time 20 https://joincircles.vip/ | grep -q "Life, well connected" &&
+            curl -fsS --max-time 20 -o /dev/null https://joincircles.vip/apply &&
+            curl -fsS --max-time 20 https://joincircles.vip/api/up | grep -q '"ok":true'
+          }
+          # One second try a minute later, so a single slow answer doesn't wake anyone.
+          look || { sleep 60; look; }
