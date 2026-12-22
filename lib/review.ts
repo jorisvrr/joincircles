@@ -87,6 +87,8 @@ const staffCommands = [
     search: words(120),
     status: z.union([z.literal(""), z.enum(memberStatuses)]),
     page,
+    designation: z.enum(["", "member", "founder", "affiliate"]).default(""),
+    verified: z.enum(["", "yes", "no"]).default(""),
   }),
   z.strictObject({ action: z.literal("member"), member: z.uuid() }),
   z.strictObject({
@@ -96,6 +98,13 @@ const staffCommands = [
     note: required(2000),
   }),
   z.strictObject({ action: z.literal("describe-member"), member: z.uuid(), cohort, test: z.boolean() }),
+  z.strictObject({ action: z.literal("member-verified"), member: z.uuid(), verified: z.boolean(), note: words(500) }),
+  z.strictObject({
+    action: z.literal("member-designation"),
+    member: z.uuid(),
+    designation: z.enum(["member", "affiliate"]),
+    note: words(500),
+  }),
   z.strictObject({
     action: z.literal("member-role"),
     member: z.uuid(),

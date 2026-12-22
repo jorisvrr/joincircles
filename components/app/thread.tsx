@@ -72,6 +72,23 @@ export function Thread({
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const draft = "circles.draft.message." + conversation;
+  const box = useRef<HTMLTextAreaElement>(null);
+  /* A draft per conversation, kept in this tab until it is sent. */
+  useEffect(() => {
+    const kept = sessionStorage.getItem(draft);
+    if (kept) setText(kept);
+  }, [draft]);
+  useEffect(() => {
+    if (text) sessionStorage.setItem(draft, text);
+    else sessionStorage.removeItem(draft);
+    const el = box.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 160) + "px";
+    }
+  }, [text, draft]);
   const photos = usePhotos("chat", 1);
   const end = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -86,23 +103,8 @@ export function Thread({
     });
   }, []);
 
-  /* Photos are private: each needs its own short-lived address, asked for as this member. */
-  const missing = messages.filter((m) => m.media_path && !m.photo && !m.deleted_at).map((m) => m.media_path!).join();
-  useEffect(() => {
-    if (!live || !missing) return;
-    let gone = false;
-    void live.client.storage
-      .from("chat")
-      .createSignedUrls(missing.split(","), 3600)
-      .then(({ data }) => {
-        if (gone || !data) return;
-        const found = new Map(data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
-        setMessages((list) => list.map((m) => (m.media_path && !m.photo && found.has(m.media_path) ? { ...m, photo: found.get(m.media_path) } : m)));
-      });
-    return () => {
-      gone = true;
-    };
-  }, [live, missing]);
+  /* A photo's address is Circles' own: the server checks it as this member when it is first shown. */
+  const shown = (m: Message) => m.photo ?? (m.media_path && !m.deleted_at ? `/app/photo/chat/${m.media_path}` : undefined);
 
   /* Everything since the last message here, for after a lost connection or a sleeping phone. */
   const latest = useRef("");
@@ -200,6 +202,10 @@ export function Thread({
   }
 
   const lastMine = [...messages].reverse().find((m) => m.sender === me && !m.status && !m.deleted_at);
+  /* Messages from one person within a few minutes read as one group: one time under the last. */
+  const near = (x?: Message, y?: Message) =>
+    !!x && !!y && x.sender === y.sender && Math.abs(Date.parse(y.created_at) - Date.parse(x.created_at)) < 5 * 60_000 &&
+    dayName.format(new Date(x.created_at)) === dayName.format(new Date(y.created_at));
   let lastDay = "";
   return (
     <div className="thread-page">
@@ -210,11 +216,16 @@ export function Thread({
           </button>
         )}
         {!messages.length && <p className="empty">{note ?? `Say hello to ${otherName}.`}</p>}
-        {messages.map((m) => {
+        {messages.map((m, i) => {
           const day = dayName.format(new Date(m.created_at));
           const showDay = day !== lastDay;
           lastDay = day;
           const mine = m.sender === me;
+          const joinsBefore = near(messages[i - 1], m);
+          const joinsAfter = near(m, messages[i + 1]);
+          const open = picked === m.id;
+          const read = m.id === lastMine?.id && readAt && readAt >= m.created_at;
+          const shape = (joinsBefore ? " after" : "") + (joinsAfter ? " before" : "");
           return (
             <div key={m.client_id + m.sender} style={{ display: "contents" }}>
               {showDay && <p className="day">{day}</p>}
@@ -231,54 +242,59 @@ export function Thread({
                 />
               ) : (
                 <div
-                  className={"msg" + (mine ? " mine" : "") + (m.deleted_at ? " removed" : "") + (m.status === "failed" ? " failed" : "") + (m.media_path && !m.deleted_at ? " with-photo" : "")}
+                  className={"msg" + shape + (mine ? " mine" : "") + (open ? " picked" : "") + (m.deleted_at ? " removed" : "") + (m.status ? " " + m.status : "") + (m.media_path && !m.deleted_at ? " with-photo" : "")}
                   aria-label={(mine ? "You" : otherName) + ", " + time.format(new Date(m.created_at))}
+                  onClick={(e) => {
+                    if (m.status || m.deleted_at || (e.target as Element).closest("button, a")) return;
+                    setPicked(open ? null : m.id);
+                  }}
+                  onContextMenu={(e) => {
+                    if (m.status || m.deleted_at) return;
+                    e.preventDefault();
+                    setPicked(m.id);
+                  }}
                 >
-                  {m.photo && !m.deleted_at && <Photos sources={[m.photo]} by={mine ? "you" : otherName} />}
+                  {shown(m) && <Photos sources={[shown(m)!]} by={mine ? "you" : otherName} />}
                   {m.deleted_at ? "Message deleted" : m.media_path ? m.body && <span className="caption">{m.body}</span> : m.body}
                   {m.edited_at && !m.deleted_at && <span className="edited">Edited</span>}
                 </div>
               )}
               {m.status === "failed" ? (
-                <div className="msg-meta mine">
+                <div className="msg-meta mine failed">
                   Not sent.{" "}
                   <button className="btn plain small" onClick={() => send(m.body, m.media_path ? { path: m.media_path, preview: m.photo } : undefined, m.client_id)}>
                     Retry
                   </button>
                 </div>
               ) : m.status === "sending" ? (
-                <div className="msg-meta mine">Sending…</div>
-              ) : mine && !m.deleted_at && editing !== m.id ? (
-                <div className="msg-meta mine">
-                  {time.format(new Date(m.created_at))}
-                  {m.id === lastMine?.id && readAt && readAt >= m.created_at ? " · Read" : ""}
-                  {" · "}
-                  {m.body && (
+                !joinsAfter && <div className="msg-meta mine">Sending…</div>
+              ) : open && !m.deleted_at && editing !== m.id ? (
+                <div className={"msg-meta tools" + (mine ? " mine" : "")}>
+                  <span>{time.format(new Date(m.created_at))}</span>
+                  {mine ? (
                     <>
-                      <button className="btn plain small" style={{ minHeight: 24, padding: 0 }} onClick={() => setEditing(m.id)}>
-                        Edit
+                      {m.body && <button className="btn plain small" onClick={() => { setPicked(null); setEditing(m.id); }}>Edit</button>}
+                      <button
+                        className="btn plain small destructive"
+                        onClick={async () => {
+                          if (!window.confirm("Delete this message for everyone?")) return;
+                          setPicked(null);
+                          const result = await deleteMessage(m.id);
+                          if (result?.error) setError(result.error);
+                          else merge({ ...m, body: "", deleted_at: new Date().toISOString() });
+                        }}
+                      >
+                        Delete
                       </button>
-                      {" · "}
                     </>
+                  ) : (
+                    <ReportButton kind="message" target={m.id} subject={m.sender} className="btn plain small" />
                   )}
-                  <button
-                    className="btn plain small"
-                    style={{ minHeight: 24, padding: 0 }}
-                    onClick={async () => {
-                      if (!window.confirm("Delete this message for everyone?")) return;
-                      const result = await deleteMessage(m.id);
-                      if (result?.error) setError(result.error);
-                      else merge({ ...m, body: "", deleted_at: new Date().toISOString() });
-                    }}
-                  >
-                    Delete
-                  </button>
                 </div>
-              ) : !mine && !m.deleted_at ? (
-                <div className="msg-meta">
-                  {time.format(new Date(m.created_at))}
-                  {" · "}
-                  <ReportButton kind="message" target={m.id} subject={m.sender} className="btn plain small" />
+              ) : !joinsAfter || read ? (
+                <div className={"msg-meta" + (mine ? " mine" : "")}>
+                  {!joinsAfter && time.format(new Date(m.created_at))}
+                  {read ? (joinsAfter ? "" : " · ") + "Read" : ""}
                 </div>
               ) : null}
             </div>
@@ -316,6 +332,7 @@ export function Thread({
           </label>
           <textarea
             id="message"
+            ref={box}
             value={text}
             maxLength={4000}
             rows={1}

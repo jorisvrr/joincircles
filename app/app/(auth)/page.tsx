@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/app/form";
+import { Forget } from "@/components/app/forget";
 import { signIn } from "@/lib/actions/auth";
 import { elsewhere, viewer } from "@/lib/server/viewer";
 import { safeNext } from "@/lib/platform";
@@ -24,6 +25,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
     <>
       <h1>Member login</h1>
       <p className="lede">Welcome back to Circles.</p>
+      {(params.signed || params.deleted) && <Forget />}
       {note && <p className="notice success" role="status" style={{ marginBottom: 18 }}>{note}</p>}
       <ActionForm action={signIn} submit="Sign in" pending="Signing in…">
         <input type="hidden" name="next" value={next} />

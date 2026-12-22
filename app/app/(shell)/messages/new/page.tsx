@@ -1,5 +1,6 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, Head, PersonRow, Resting } from "@/components/app/blocks";
+import { Empty, Head, Named, PersonRow, Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionForm } from "@/components/app/form";
 import { requireMember } from "@/lib/server/viewer";
@@ -25,7 +26,7 @@ export default async function NewMessage({ searchParams }: { searchParams: Promi
           <Head title="New message" back={{ href: "/app/messages", label: "Messages" }} />
           <div className="row card" style={{ marginBottom: 16 }}>
             <Avatar name={displayName(p)} src={avatar.get(p.avatar_path ?? "")} />
-            <span className="grow"><span className="name" style={{ display: "block" }}>{displayName(p)}</span><span className="sub" style={{ display: "block" }}>@{p.handle}</span></span>
+            <span className="grow"><Named p={p} /><span className="sub" style={{ display: "block" }}>@{p.handle}</span></span>
           </div>
           {p.relation !== "connection" && (
             <p className="notice" style={{ marginBottom: 16 }}>
@@ -60,7 +61,7 @@ export default async function NewMessage({ searchParams }: { searchParams: Promi
           <p className="list-foot">To write to someone else, open their profile. If they accept requests and you share a community or a gathering, you can send one.</p>
         </>
       ) : (
-        <Empty icon="people" title="No connections yet" action={<a className="btn primary" href="/app/network/members">Find members</a>}>
+        <Empty icon="people" title="No connections yet" action={<Link className="btn primary" href="/app/network/members">Find members</Link>}>
           Connect with members first, or open a profile to send a request.
         </Empty>
       )}

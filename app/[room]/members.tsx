@@ -23,7 +23,9 @@ type Row = {
   last_seen_at: string | null;
   joined_at: string | null;
   invited_at: string | null;
+  verified: boolean;
 };
+type Mark = { at: string; by: string | null; note: string } | null;
 type Opened = {
   member: Row & { last_sign_in_at: string | null; status_changed_at: string };
   profile: { full_name: string; handle: string | null; headline: string; city: string; country: string };
@@ -31,8 +33,17 @@ type Opened = {
   emails: { kind: string; state: string; updated_at: string }[];
   history: { action: string; note: string; created_at: string }[];
   reports: number;
+  marks: { verified: Mark; designation: Mark };
 };
-type Query = { search: string; status: "" | (typeof memberStatuses)[number]; page: number };
+type Query = {
+  search: string;
+  status: "" | (typeof memberStatuses)[number];
+  page: number;
+  designation: "" | "member" | "founder" | "affiliate";
+  verified: "" | "yes" | "no";
+};
+const blank: Query = { search: "", status: "", page: 0, designation: "", verified: "" };
+const designationLabel: Record<string, string> = { founder: "Founder", affiliate: "Affiliate", member: "Member" };
 
 const roleLabel: Record<string, string> = { founder: "Founder", admin: "Admin", moderator: "Moderator", concierge: "Concierge" };
 const mailLabel: Record<string, string> = {
@@ -46,7 +57,7 @@ const mailLabel: Record<string, string> = {
 
 export function Members({ about, founder }: { about?: string; founder: boolean }) {
   const { busy, message, setMessage, run } = useRunner();
-  const [query, setQuery] = useState<Query>({ search: "", status: "", page: 0 });
+  const [query, setQuery] = useState<Query>(blank);
   const [list, setList] = useState<{ items: Row[]; total: number }>();
   const [open, setOpen] = useState<Opened>();
   const load = useCallback(
@@ -66,7 +77,7 @@ export function Members({ about, founder }: { about?: string; founder: boolean }
   );
   useEffect(() => {
     if (about) void show(about);
-    void load({ search: "", status: "", page: 0 });
+    void load(blank);
   }, [about, load, show]);
 
   if (open)
@@ -117,6 +128,25 @@ export function Members({ about, founder }: { about?: string; founder: boolean }
           <button className="button button-primary small">Search</button>
         </div>
       </form>
+      <div className="filters one">
+        <label className="control">
+          <span>Role</span>
+          <select value={query.designation} onChange={(e) => load({ ...query, designation: e.target.value as Query["designation"], page: 0 })}>
+            <option value="">All roles</option>
+            <option value="founder">Founder</option>
+            <option value="affiliate">Affiliate</option>
+            <option value="member">Member</option>
+          </select>
+        </label>
+        <label className="control">
+          <span>Verification</span>
+          <select value={query.verified} onChange={(e) => load({ ...query, verified: e.target.value as Query["verified"], page: 0 })}>
+            <option value="">Everyone</option>
+            <option value="yes">Verified</option>
+            <option value="no">Not verified</option>
+          </select>
+        </label>
+      </div>
       {list?.items.length ? (
         <ul className="list">
           {list.items.map((m) => (
@@ -127,7 +157,15 @@ export function Members({ about, founder }: { about?: string; founder: boolean }
                   <span className="muted">{m.handle ? "@" + m.handle : m.email}</span>
                 </span>
                 <span className="muted">
-                  {[m.role && roleLabel[m.role], m.cohort, m.is_test && "Test account"].filter(Boolean).join(" · ") || "—"}
+                  {[
+                    m.designation !== "member" && designationLabel[m.designation],
+                    m.verified && "Verified",
+                    m.role && roleLabel[m.role],
+                    m.cohort,
+                    m.is_test && "Test account",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
                 </span>
                 <span>
                   <Pill tone={m.status}>{memberLabel[m.status]}</Pill>
@@ -147,7 +185,7 @@ export function Members({ about, founder }: { about?: string; founder: boolean }
           ))}
         </ul>
       ) : list ? (
-        query.search || query.status ? (
+        query.search || query.status || query.designation || query.verified ? (
           <Empty title="No matches" text="Nobody fits this search." />
         ) : (
           <Empty title="No members yet" text="Invite approved applicants under Invitations." />
@@ -200,8 +238,30 @@ function Member({
             <h2 className="eyebrow">Membership</h2>
             <dl>
               <div>
-                <dt>Role</dt>
-                <dd>{m.role ? roleLabel[m.role] : "Member"}</dd>
+                <dt>Shown as</dt>
+                <dd>
+                  {designationLabel[m.designation] ?? "Member"}
+                  {open.marks.designation && (
+                    <span className="muted"> · set {at(open.marks.designation.at)}{open.marks.designation.by ? " by " + open.marks.designation.by : ""}</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Verified</dt>
+                <dd>
+                  {open.marks.verified ? (
+                    <>
+                      Yes
+                      <span className="muted"> · {at(open.marks.verified.at)}{open.marks.verified.by ? " by " + open.marks.verified.by : ""}</span>
+                    </>
+                  ) : (
+                    "No"
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Staff role</dt>
+                <dd>{m.role ? roleLabel[m.role] : "None"}</dd>
               </div>
               <div>
                 <dt>Group</dt>
@@ -293,6 +353,9 @@ function Member({
               Save
             </button>
           </form>
+          {founder && ["onboarding", "active", "suspended"].includes(m.status) && (
+            <Recognition m={m} marks={open.marks} busy={busy} run={run} reload={reload} />
+          )}
           {m.designation === "founder" ? (
             <p className="muted">The founder’s membership and role can’t be changed here.</p>
           ) : (
@@ -381,5 +444,76 @@ function Member({
         </aside>
       </div>
     </article>
+  );
+}
+
+/**
+ * Verification and the Affiliate role: only the founder sees this. Neither gives any access; an
+ * Affiliate is a member presented as an official partner. Every change asks first and is recorded.
+ */
+function Recognition({
+  m,
+  marks,
+  busy,
+  run,
+  reload,
+}: {
+  m: Row;
+  marks: Opened["marks"];
+  busy: boolean;
+  run: ReturnType<typeof useRunner>["run"];
+  reload: () => Promise<void>;
+}) {
+  const name = m.full_name || "this member";
+  return (
+    <form
+      className="card"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const verified = m.designation === "founder" ? !!marks.verified : f.get("verified") === "on";
+        const designation = String(f.get("designation") ?? m.designation) as "member" | "affiliate";
+        const note = String(f.get("note") ?? "").trim();
+        const changes: string[] = [];
+        if (verified !== !!marks.verified) changes.push(verified ? "verify " + name : "withdraw " + name + "’s verification");
+        if (m.designation !== "founder" && designation !== m.designation)
+          changes.push(designation === "affiliate" ? "make " + name + " an Affiliate" : "return " + name + " to Member");
+        if (!changes.length) return;
+        if (!confirm("Do you want to " + changes.join(" and ") + "? Members see the change straight away.")) return;
+        let done = true;
+        if (verified !== !!marks.verified) done = !!(await run({ action: "member-verified", member: m.id, verified, note }, "Saved."));
+        if (done && m.designation !== "founder" && designation !== m.designation)
+          done = !!(await run({ action: "member-designation", member: m.id, designation, note }, "Saved."));
+        await reload();
+      }}
+    >
+      <h2>Recognition</h2>
+      <label className="option">
+        <input type="checkbox" name="verified" defaultChecked={!!marks.verified} disabled={m.designation === "founder"} />
+        <span>
+          Verified
+          <span className="muted">A blue mark beside their name: Circles has confirmed who they are</span>
+        </span>
+      </label>
+      {m.designation === "founder" ? (
+        <p className="hint">The founder is always verified.</p>
+      ) : (
+        <label className="control">
+          <span>Shown as</span>
+          <select name="designation" defaultValue={m.designation}>
+            <option value="member">Member</option>
+            <option value="affiliate">Affiliate: an official partner or representative</option>
+          </select>
+        </label>
+      )}
+      <label className="control">
+        <span>Reason, for the record (optional)</span>
+        <textarea name="note" rows={2} maxLength={500} placeholder="Only the team sees this" />
+      </label>
+      <button className="button button-secondary button-block" disabled={busy}>
+        Save
+      </button>
+      <p className="hint">Neither gives any access to this room or to other members’ information. Only you can change them.</p>
+    </form>
   );
 }

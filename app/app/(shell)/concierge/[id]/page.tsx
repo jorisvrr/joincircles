@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ActionButton, ActionForm } from "@/components/app/form";
@@ -26,7 +27,7 @@ export default async function Request({ params, searchParams }: { params: Promis
   const at = steps.indexOf(r.status as (typeof steps)[number]);
   return (
     <div className="page">
-      <a className="back" href="/app/concierge"><Icon name="back" />Concierge</a>
+      <Link className="back" href="/app/concierge"><Icon name="back" />Concierge</Link>
       {sent && <p className="notice success" style={{ marginTop: 8 }}>Sent to the concierge team. You'll get a notification when they reply.</p>}
       <p className="eyebrow" style={{ marginTop: 12 }}>{conciergeCategories[r.category as keyof typeof conciergeCategories]}</p>
       <h1 className="gathering-title">{r.title}</h1>

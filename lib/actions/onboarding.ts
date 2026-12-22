@@ -1,9 +1,8 @@
 "use server";
 // Setting up a profile, one step at a time. Each step is saved before the next one opens, so a member
 // can stop anywhere and carry on later, on any device.
+import { changed, go } from "@/lib/server/fresh";
 import { after } from "next/server";
-import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import { friendly } from "@/lib/server/errors";
 import { contact } from "@/lib/server/mail";
 import { sendToMember } from "@/lib/server/member-mail";
@@ -68,7 +67,7 @@ export async function saveStep(step: OnboardingStep, _: FormState, form: FormDat
     next: onboardingSteps[Math.max(reached, at + 1)],
   });
   if (error) return { error: friendly(error) };
-  redirect(reached > at + 1 ? "/app/welcome?step=" + next : "/app/welcome");
+  go(reached > at + 1 ? "/app/welcome?step=" + next : "/app/welcome");
 }
 
 async function finish(v: Viewer): Promise<FormState> {
@@ -84,12 +83,12 @@ async function finish(v: Viewer): Promise<FormState> {
       "once",
     ).catch(() => console.error("mail.unavailable")),
   );
-  redirect("/app/today");
+  go("/app/today");
 }
 
 /** The short welcome has been seen, and doesn't come back. */
 export async function seenWelcome() {
   const v = await requireMember();
   await v.supabase.from("member_settings").update({ welcomed_at: new Date().toISOString() }).eq("member_id", v.id);
-  refresh();
+  changed();
 }

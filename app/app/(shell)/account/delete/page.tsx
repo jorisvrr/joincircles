@@ -21,7 +21,7 @@ export default async function Delete() {
           <li>your connections, blocks and notification settings</li>
         </ul>
         <p className="footnote" style={{ margin: 0 }}>Reports you made and feedback you sent stay, without your name. Copies in our encrypted backups go within 30 days. What happens to your original application is in the <a href="/privacy">privacy notice</a>.</p>
-        <p className="footnote" style={{ margin: 0 }}>You may want to <a href="/app/account/export">download your information</a> first.</p>
+        <p className="footnote" style={{ margin: 0 }}>You may want to <a href="/app/account/export" download>download your information</a> first.</p>
       </div>
       <div style={{ height: 20 }} />
       {v.member.designation === "founder" ? (

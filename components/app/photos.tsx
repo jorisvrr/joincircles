@@ -43,7 +43,7 @@ export function Photos({ sources, by }: { sources: string[]; by: string }) {
 }
 
 /** Photos added to something being written, each of which can still be taken out. */
-export function Added({ photos, onRemove }: { photos: Photo[]; onRemove: (photo: Photo) => void }) {
+export function Added({ photos, onRemove, onMove }: { photos: Photo[]; onRemove: (photo: Photo) => void; onMove?: (photo: Photo, by: -1 | 1) => void }) {
   if (!photos.length) return null;
   return (
     <ul className="added" aria-label="Photos added">
@@ -53,6 +53,11 @@ export function Added({ photos, onRemove }: { photos: Photo[]; onRemove: (photo:
           <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onRemove(p)}>
             <Icon name="close" />
           </button>
+          {onMove && i > 0 && (
+            <button type="button" className="earlier" aria-label={`Move photo ${i + 1} earlier`} onClick={() => onMove(p, -1)}>
+              <Icon name="back" />
+            </button>
+          )}
         </li>
       ))}
     </ul>

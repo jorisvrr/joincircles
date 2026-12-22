@@ -1,6 +1,7 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Resting } from "@/components/app/blocks";
+import { Named, Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { Composer, InvitePicker, ReportButton } from "@/components/app/interactive";
@@ -44,12 +45,12 @@ export default async function Gathering({ params, searchParams }: { params: Prom
   return (
     <div className="page">
       <div className="bar">
-        <a className="back" href="/app/gatherings"><Icon name="back" />Gatherings</a>
+        <Link className="back" href="/app/gatherings"><Icon name="back" />Gatherings</Link>
         <details className="menu">
           <summary className="round" aria-label="More"><Icon name="more" /></summary>
           <div className="sheet">
             <a href={`/app/gatherings/${id}/calendar`}>Add to calendar</a>
-            {host && !closed && <a href={`/app/gatherings/${id}/edit`}>Edit or cancel</a>}
+            {host && !closed && <Link href={`/app/gatherings/${id}/edit`}>Edit or cancel</Link>}
             {!host && <ReportButton kind="gathering" target={id} subject={g.host} />}
           </div>
         </details>
@@ -104,7 +105,7 @@ export default async function Gathering({ params, searchParams }: { params: Prom
       {hostPerson && (
         <section className="section">
           <p className="list-label">Host</p>
-          <ul className="list"><li><a className="row" href={"/app/people/" + hostPerson.handle}><Avatar name={displayName(hostPerson)} src={hostPerson.avatar} /><span className="grow"><span className="name" style={{ display: "block" }}>{displayName(hostPerson)}</span><span className="sub" style={{ display: "block" }}>{hostPerson.headline}</span></span></a></li></ul>
+          <ul className="list"><li><Link className="row" href={"/app/people/" + hostPerson.handle}><Avatar name={displayName(hostPerson)} src={hostPerson.avatar} /><span className="grow"><Named p={hostPerson} /><span className="sub" style={{ display: "block" }}>{hostPerson.headline}</span></span></Link></li></ul>
         </section>
       )}
 
@@ -117,7 +118,7 @@ export default async function Gathering({ params, searchParams }: { params: Prom
               return (
                 <li key={r.member_id} className="row" style={{ flexWrap: "wrap" }}>
                   <Avatar name={displayName(p)} src={p.avatar} size={40} />
-                  <span className="grow"><span className="name" style={{ display: "block" }}>{displayName(p)}</span><span className="sub" style={{ display: "block" }}>{r.note || "@" + p.handle}</span></span>
+                  <span className="grow"><Named p={p} /><span className="sub" style={{ display: "block" }}>{r.note || "@" + p.handle}</span></span>
                   <span className="btn-row">
                     <ActionButton className="btn primary small" action={answerJoin.bind(null, id, r.member_id, true)}>Confirm</ActionButton>
                     <ActionButton className="btn small" action={answerJoin.bind(null, id, r.member_id, false)}>Decline</ActionButton>
@@ -139,7 +140,7 @@ export default async function Gathering({ params, searchParams }: { params: Prom
                 return (
                   <li key={a.member_id} className="row">
                     <Avatar name={displayName(p)} src={p.avatar} size={40} />
-                    <a className="grow" href={"/app/people/" + p.handle}><span className="name" style={{ display: "block" }}>{displayName(p)}</span><span className="sub" style={{ display: "block" }}>@{p.handle}</span></a>
+                    <Link className="grow" href={"/app/people/" + p.handle}><Named p={p} /><span className="sub" style={{ display: "block" }}>@{p.handle}</span></Link>
                     {host && !closed && <ActionButton className="btn plain small" action={removeGuest.bind(null, id, a.member_id)} confirm={`Remove ${displayName(p)}?`}>Remove</ActionButton>}
                   </li>
                 );
@@ -162,7 +163,7 @@ export default async function Gathering({ params, searchParams }: { params: Prom
       {(host || myState === "attending") && !closed && g.visibility !== "invite_only" && (
         <section className="section">
           <p className="list-label">Share it in a post</p>
-          <Composer name={v.profile.full_name} gathering={id} />
+          <Composer me={v.id} name={v.profile.full_name} gathering={id} />
         </section>
       )}
     </div>

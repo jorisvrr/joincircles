@@ -27,15 +27,16 @@ export type Viewer = {
 export const viewer = cache(async (): Promise<Viewer | null> => {
   if (!platform()) return null;
   const supabase = await memberClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return null;
-  const [{ data: member }, { data: profile }, { data: settings }] = await Promise.all([
+  /* Asked together, so the check with Auth costs no extra wait. The rows are only used once Auth has said yes. */
+  const [{ data }, { data: member }, { data: profile }, { data: settings }] = await Promise.all([
+    supabase.auth.getUser(),
     supabase.from("members").select("id, number, status, onboarding_step, designation, invited_at, joined_at").maybeSingle(),
     supabase.from("profiles").select("*").maybeSingle(),
     supabase.rpc("platform_settings"),
   ]);
+  if (!data.user) return null;
   if (!settings) throw new Error("platform.settings");
-  if (!member || !profile) return null;
+  if (!member || !profile || member.id !== data.user.id || profile.member_id !== data.user.id) return null;
   return {
     supabase,
     id: data.user.id,

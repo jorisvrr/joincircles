@@ -1,5 +1,6 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import { Founder, Head, PostCard } from "@/components/app/blocks";
+import { Marks, PersonRow, PostCard } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { Bell } from "@/components/app/live";
@@ -7,7 +8,7 @@ import { Icon } from "@/components/app/icons";
 import { Orbit } from "@/components/brand";
 import { requireMember } from "@/lib/server/viewer";
 import { feed, upcomingGatherings } from "@/lib/server/feed";
-import { ago, common, displayName, people, signed } from "@/lib/server/data";
+import { ago, common, displayName, people, signed, verifiedOf } from "@/lib/server/data";
 import { seenWelcome } from "@/lib/actions/onboarding";
 import { completeness, greeting, planStatus } from "@/lib/platform";
 
@@ -47,11 +48,11 @@ export default async function Today() {
   const unread = talks.filter((c) => c.state !== "request_in" && c.unread > 0 && who.has(c.other)).length;
   const invited = gatherings.filter((g) => g.mine === "invited").length;
   const waiting = [
-    [requests, requests === 1 ? "wants to connect" : "want to connect", "/app/network/requests"],
-    [letters, letters === 1 ? "message request" : "message requests", "/app/network/requests"],
-    [unread, unread === 1 ? "unread conversation" : "unread conversations", "/app/messages"],
-    [invited, invited === 1 ? "invitation" : "invitations", "/app/gatherings"],
-  ].filter(([n]) => n) as [number, string, string][];
+    [requests, requests === 1 ? "wants to connect" : "want to connect", "/app/network/requests", "connect"],
+    [letters, letters === 1 ? "message request" : "message requests", "/app/network/requests", "letters"],
+    [unread, unread === 1 ? "unread conversation" : "unread conversations", "/app/messages", "unread"],
+    [invited, invited === 1 ? "invitation" : "invitations", "/app/gatherings", "invited"],
+  ].filter(([n]) => n) as [number, string, string, string][];
   const recent = talks.filter((c) => c.state === "active" && c.last_message_at && who.has(c.other)).slice(0, 3);
   const happening = gatherings.filter((g) => g.mine !== "declined" && g.mine !== "left").slice(0, 8);
   const agenda = [
@@ -62,20 +63,29 @@ export default async function Today() {
   const newcomers = (fresh ?? []).flatMap((p) => who.get(p.id!) ?? []);
   const first = v.profile.preferred_name || v.profile.first_name || v.profile.full_name.split(/\s+/)[0];
   const profile = completeness(v.profile);
+  const askers = (asked ?? []).flatMap((r) => who.get(r.requester) ?? []);
+  const others = waiting.filter(([, , href, kind]) => kind !== "connect");
   return (
-    <div className="page">
-      <Head
-        eyebrow={<>{date.format(now)}{settings.beta && <small className="beta">Beta</small>}</>}
-        title={`${greeting(now)}, ${first}`}
-        actions={
-          <>
-            <Bell />
-            <a href="/app/account" aria-label="Account" style={{ borderRadius: "50%" }}>
-              <Avatar name={v.profile.full_name} src={avatar.get(v.profile.avatar_path ?? "")} size={44} />
-            </a>
-          </>
-        }
-      />
+    <div className="page with-context">
+      <div className="today-brand">
+        <Link className="brand-mark" href="/app/today" aria-label="Circles, Today"><Orbit /></Link>
+      </div>
+      <header className="today-head">
+        <div className="titles">
+          <h1>{greeting(now)}, {first}</h1>
+          <p className="date">
+            {date.format(now)}
+            {settings.beta && <small className="beta">Beta</small>}
+          </p>
+        </div>
+        <div className="head-actions">
+          <Bell />
+          <Link href="/app/account" aria-label="Account" className="me">
+            <Avatar name={v.profile.full_name} src={avatar.get(v.profile.avatar_path ?? "")} size={36} />
+          </Link>
+        </div>
+      </header>
+      <div className="primary">
 
       {mine && !mine.welcomed_at && (
         <section className="first" aria-labelledby="welcome">
@@ -88,69 +98,131 @@ export default async function Today() {
       )}
 
       {news?.[0] && (
-        <a className="row card" href={"/app/announcements/" + news[0].id} style={{ marginTop: 16 }}>
+        <Link className="row card news" href={"/app/announcements/" + news[0].id}>
           <span className="grow">
             <span className="sub" style={{ display: "block" }}>From Circles · {ago(news[0].created_at)}</span>
             <span className="name" style={{ display: "block" }}>{news[0].title}</span>
           </span>
           <span className="chev"><Icon name="chevron" /></span>
-        </a>
+        </Link>
       )}
 
-      {waiting.length > 0 && (
+      {others.length > 0 && (
         <section className="section" aria-label="Waiting for you">
           <div className="waiting">
-            {waiting.map(([n, label, href]) => (
-              <a key={label} href={href}><b>{n}</b><span>{label}</span></a>
+            {others.map(([n, label, href]) => (
+              <Link key={label} href={href}><b>{n}</b><span>{label}</span></Link>
             ))}
           </div>
         </section>
       )}
 
-      {settings.gatherings && (
-        <section className="section" aria-labelledby="happening">
+      {(agenda.length > 0 || happening.length > 0) && (
+        <section className="section" aria-labelledby="ahead">
           <div className="section-head">
-            <h2 id="happening">Gatherings</h2>
-            <a href="/app/gatherings">See all</a>
+            <h2 id="ahead">Coming up</h2>
+            <Link href={settings.gatherings ? "/app/gatherings" : "/app/plans"}>See all</Link>
           </div>
-          <div className="happening">
-            <a href="/app/gatherings/new">
-              <span className="bubble create"><Icon name="plus" /></span>
-              <span className="t">Host one</span>
-            </a>
-            {happening.map((g) => (
-              <a key={g.id} href={"/app/gatherings/" + g.id}>
-                <span className="bubble"><Icon name={g.mine === "invited" ? "messages" : "people"} /></span>
-                <span className="t">{g.title}</span>
-                <span className="w">{g.mine === "invited" ? "You're invited" : short.format(new Date(g.starts_at))}</span>
-              </a>
-            ))}
-          </div>
+          {agenda.length > 0 && (
+            <ul className="list agenda" style={{ "--inset": "68px" } as React.CSSProperties}>
+              {agenda.map((a) => (
+                <li key={a.id}>
+                  <Link className="row" href={a.href}>
+                    <span className="date">
+                      <small>{dow.format(new Date(a.at))}</small>
+                      <b>{dom.format(new Date(a.at))}</b>
+                    </span>
+                    <span className="grow">
+                      <span className="name" style={{ display: "block" }}>{a.title}</span>
+                      <span className="sub" style={{ display: "block" }}>{[short.format(new Date(a.at)), a.sub].filter(Boolean).join(" · ")}</span>
+                    </span>
+                    <span className="pill">{a.pill}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {happening.length > 0 && (
+            <div className="happening">
+              {happening.map((g) => (
+                <Link key={g.id} href={"/app/gatherings/" + g.id}>
+                  <span className="t">{g.title}</span>
+                  <span className="w">{g.mine === "invited" ? "You're invited" : short.format(new Date(g.starts_at))}{g.area ? " · " + g.area : ""}</span>
+                </Link>
+              ))}
+              <Link href="/app/gatherings/new" className="create"><Icon name="plus" /><span className="t">Host one</span></Link>
+            </div>
+          )}
         </section>
       )}
+      {settings.gatherings && agenda.length === 0 && happening.length === 0 && (
+        <Link className="row card host" href="/app/gatherings/new">
+          <span className="icon"><Icon name="plus" /></span>
+          <span className="grow">
+            <span className="name" style={{ display: "block" }}>Host a gathering</span>
+            <span className="sub" style={{ display: "block" }}>A dinner, a walk, a studio visit: members nearby can join.</span>
+          </span>
+          <span className="chev"><Icon name="chevron" /></span>
+        </Link>
+      )}
 
-      {agenda.length > 0 && (
-        <section className="section" aria-labelledby="agenda">
+      {askers.length > 0 && (
+        <section className="section" aria-labelledby="asked">
           <div className="section-head">
-            <h2 id="agenda">Your agenda</h2>
-            <a href="/app/plans">Plans</a>
+            <h2 id="asked">Connection requests</h2>
+            <Link href="/app/network/requests">See all</Link>
           </div>
-          <ul className="list agenda" style={{ "--inset": "72px" } as React.CSSProperties}>
-            {agenda.map((a) => (
-              <li key={a.id}>
-                <a className="row" href={a.href}>
-                  <span className="date">
-                    <small>{dow.format(new Date(a.at))}</small>
-                    <b>{dom.format(new Date(a.at))}</b>
-                  </span>
-                  <span className="grow">
-                    <span className="name" style={{ display: "block" }}>{a.title}</span>
-                    <span className="sub" style={{ display: "block" }}>{[short.format(new Date(a.at)), a.sub].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  <span className="pill">{a.pill}</span>
-                </a>
+          <ul className="list" style={{ "--inset": "68px" } as React.CSSProperties}>
+            {askers.slice(0, 3).map((p) => (
+              <li key={p.id}>
+                <PersonRow href={"/app/people/" + p.handle} name={displayName(p)} avatar={p.avatar} designation={p.designation} verified={verifiedOf(p)} sub="wants to connect" />
               </li>
             ))}
+          </ul>
+        </section>
+      )}
+
+      {settings.feed && (
+        <section className="section" aria-labelledby="network">
+          <div className="section-head">
+            <h2 id="network">From the network</h2>
+            <Link href="/app/network">See all</Link>
+          </div>
+          {posts.length ? (
+            <div className="feed">
+              {posts.map((p) => <PostCard key={p.id} post={p} me={v.id} known={known} when={ago(p.created_at)} />)}
+            </div>
+          ) : (
+            <Link className="row card host" href="/app/network">
+              <span className="icon"><Icon name="compose" /></span>
+              <span className="grow">
+                <span className="name" style={{ display: "block" }}>It's quiet here, for now</span>
+                <span className="sub" style={{ display: "block" }}>Be the first to share something.</span>
+              </span>
+              <span className="chev"><Icon name="chevron" /></span>
+            </Link>
+          )}
+        </section>
+      )}
+
+      </div>
+      {/* Beside the day's news on a wide screen, below it on a phone, in the same order. */}
+      <aside className="context" aria-label="More for you">
+      {introductions.length > 0 && (
+        <section className="section" aria-labelledby="ideas">
+          <div className="section-head">
+            <h2 id="ideas">You may like to know</h2>
+          </div>
+          <ul className="list" style={{ "--inset": "68px" } as React.CSSProperties}>
+            {introductions.map((i) => {
+              const p = who.get(i.id)!;
+              const why = common({ mutual: i.mutual, communities: i.shared_communities, interests: i.shared_interests, city: i.same_city && p.city });
+              return (
+                <li key={i.id}>
+                  <PersonRow href={"/app/people/" + p.handle} name={displayName(p)} avatar={p.avatar} designation={p.designation} verified={verifiedOf(p)} sub={why.slice(0, 2).join(" · ")} />
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -159,48 +231,22 @@ export default async function Today() {
         <section className="section" aria-labelledby="talks">
           <div className="section-head">
             <h2 id="talks">Conversations</h2>
-            <a href="/app/messages">Messages</a>
+            <Link href="/app/messages">Messages</Link>
           </div>
-          <ul className="list" style={{ "--inset": "72px" } as React.CSSProperties}>
+          <ul className="list" style={{ "--inset": "68px" } as React.CSSProperties}>
             {recent.map((c) => {
               const p = who.get(c.other)!;
               return (
                 <li key={c.conversation_id}>
-                  <a className="row" href={"/app/messages/" + c.conversation_id}>
-                    <Avatar name={displayName(p)} src={p.avatar} />
+                  <Link className="row" href={"/app/messages/" + c.conversation_id}>
+                    <Avatar name={displayName(p)} src={p.avatar} size={40} />
                     <span className="grow">
-                      <span className="name" style={{ display: "block" }}>{displayName(p)}</span>
+                      <span className="name who"><span className="text">{displayName(p)}</span><Marks designation={p.designation} verified={verifiedOf(p)} /></span>
                       <span className="sub" style={{ display: "block" }}>{c.last_deleted ? "Message deleted" : (c.last_sender === v.id ? "You: " : "") + (c.last_body || "Photo")}</span>
                     </span>
                     <span className="meta">{ago(c.last_message_at)}</span>
                     {c.unread > 0 && <span className="unread" aria-label={c.unread + " unread"}>{c.unread}</span>}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {introductions.length > 0 && (
-        <section className="section" aria-labelledby="ideas">
-          <div className="section-head">
-            <h2 id="ideas">You may like to know</h2>
-          </div>
-          <ul className="list" style={{ "--inset": "72px" } as React.CSSProperties}>
-            {introductions.map((i) => {
-              const p = who.get(i.id)!;
-              const why = common({ mutual: i.mutual, communities: i.shared_communities, interests: i.shared_interests, city: i.same_city && p.city });
-              return (
-                <li key={i.id}>
-                  <a className="row" href={"/app/people/" + p.handle}>
-                    <Avatar name={displayName(p)} src={p.avatar} />
-                    <span className="grow">
-                      <span className="name" style={{ display: "block" }}>{displayName(p)}{p.designation === "founder" && <Founder />}</span>
-                      <span className="sub" style={{ display: "block" }}>{why.slice(0, 2).join(" · ")}</span>
-                    </span>
-                    <span className="chev"><Icon name="chevron" /></span>
-                  </a>
+                  </Link>
                 </li>
               );
             })}
@@ -212,15 +258,15 @@ export default async function Today() {
         <section className="section" aria-labelledby="new">
           <div className="section-head">
             <h2 id="new">New members</h2>
-            <a href="/app/network/members">All members</a>
+            <Link href="/app/network/members">All members</Link>
           </div>
           <ul className="faces">
             {newcomers.map((p) => (
               <li key={p.id}>
-                <a href={"/app/people/" + p.handle}>
-                  <Avatar name={displayName(p)} src={p.avatar} size={72} />
+                <Link href={"/app/people/" + p.handle}>
+                  <Avatar name={displayName(p)} src={p.avatar} size={60} />
                   <span>{p.first_name || displayName(p)}<small>{p.headline}</small></span>
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
@@ -234,26 +280,10 @@ export default async function Today() {
             Your concierge
           </p>
           <h2 id="concierge">What can we arrange for you?</h2>
-          <a className="ask" href="/app/concierge/new">
+          <Link className="ask" href="/app/concierge/new">
             <span>Ask the concierge team…</span>
             <Icon name="chevron" />
-          </a>
-        </section>
-      )}
-
-      {settings.feed && (
-        <section className="section" aria-labelledby="network">
-          <div className="section-head">
-            <h2 id="network">From the network</h2>
-            <a href="/app/network">See all</a>
-          </div>
-          {posts.length ? (
-            posts.map((p) => <PostCard key={p.id} post={p} me={v.id} known={known} when={ago(p.created_at)} />)
-          ) : (
-            <p className="card secondary" style={{ margin: 0 }}>
-              It's quiet here, for now. <a className="link" href="/app/network">Be the first to share something.</a>
-            </p>
-          )}
+          </Link>
         </section>
       )}
 
@@ -261,9 +291,10 @@ export default async function Today() {
         <section className="section card" aria-labelledby="profile">
           <h2 className="title3" id="profile">Your profile is {profile.percent}% complete</h2>
           <div className="meter" aria-hidden="true"><i style={{ width: profile.percent + "%" }} /></div>
-          <a className="link" href="/app/account/profile">{profile.next}</a>
+          <Link className="link" href="/app/account/profile">{profile.next}</Link>
         </section>
       )}
+      </aside>
     </div>
   );
 }

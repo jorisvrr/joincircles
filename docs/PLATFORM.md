@@ -68,6 +68,30 @@ Only the founder does this, and only after the backup shows **Last backup** in t
 7. **Invite yourself** with a second email address (Invitations → Invite someone directly), go through it on your phone, and mark that account as a **Test account** so it stays out of the figures.
 8. **Before the first outside tester:** move Vercel to a plan that allows commercial use, and check the points marked *before testers* in [Readiness](READINESS.md).
 
+## Update: verification, Affiliates and the refinement (`claude/refine`)
+
+The code needs one new SQL file, and the file must come first: the new code reads what it adds, while the code live today works with or without it. Nothing in it changes or removes existing records. It adds two founder-only tables and one table for Affiliate profiles, adds a `verified` column to the member directory, and marks the founder (and only the founder) as verified. Nobody becomes an Affiliate.
+
+1. **Backup.** The review room shows **Last backup** within the last day.
+2. **Database.** Supabase → **SQL Editor → New query**. Paste the whole of [202612220001_marks.sql](../supabase/migrations/202612220001_marks.sql) and press **Run**. It is one transaction: it either applies completely or not at all. Run it once.
+3. **Check.** In a new query:
+   ```sql
+   select (select count(*) from admin.verifications) as verified,
+          (select count(*) from admin.verifications v join public.members m on m.id = v.member_id
+            where m.designation = 'founder') as founder_verified,
+          (select count(*) from public.members where designation = 'affiliate') as affiliates;
+   ```
+   Expect `1`, `1`, `0`.
+4. **Merge and deploy** the pull request. Then sign in at `/app` on the Mac and the phone: the seal shows beside your name, Messages opens side by side on a wide screen, and the review room's member list has the Role and Verification filters.
+
+**Going back from this update**, least drastic first:
+
+| What happened | Do this |
+|---|---|
+| The new version misbehaves | Vercel → Deployments → the previous production deployment → **Instant Rollback**. Leave the database as it is: the previous version works with it (its whole browser suite passed against a database with this file applied). |
+| A verification or role was given by mistake | Review room → the member → withdraw it. Each change is recorded. |
+| The feature must leave the database entirely | Only after the Instant Rollback, run [the undo script](../supabase/rollback/202612220001_marks_down.sql) in the SQL Editor. It removes verifications, Affiliate roles and Affiliate profiles for good, keeps the audit history, and is one transaction. Download a backup first. |
+
 ## Going back
 
 | What happened | Do this |

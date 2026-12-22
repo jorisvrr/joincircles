@@ -7,7 +7,6 @@ import { NotificationFields } from "@/components/app/preferences";
 import { AboutFields, InterestFields, LinkFields, NameFields, PlaceInput, WorkFields } from "@/components/app/profile-fields";
 import { Icon } from "@/components/app/icons";
 import { saveStep } from "@/lib/actions/onboarding";
-import { signOut } from "@/lib/actions/auth";
 import { platform } from "@/lib/server/platform";
 import { requireOnboarding } from "@/lib/server/viewer";
 import { signed } from "@/lib/server/data";
@@ -52,7 +51,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         <span role="progressbar" aria-label={`Step ${at + 1} of ${onboardingSteps.length}`} aria-valuemin={1} aria-valuenow={at + 1} aria-valuemax={onboardingSteps.length}>
           <i style={{ width: ((at + 1) / onboardingSteps.length) * 100 + "%" }} />
         </span>
-        <form action={signOut}>
+        <form method="post" action="/app/session">
           <button className="btn plain small">Later</button>
         </form>
       </nav>

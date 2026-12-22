@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Empty, Head, Resting } from "@/components/app/blocks";
 import { Icon } from "@/components/app/icons";
@@ -17,26 +18,26 @@ export default async function Gatherings() {
   const discover = all.filter((g) => !g.mine);
   const Row = ({ g }: { g: (typeof all)[number] }) => (
     <li>
-      <a className="row" href={"/app/gatherings/" + g.id}>
+      <Link className="row" href={"/app/gatherings/" + g.id}>
         <span className="grow">
           <span className="name serif" style={{ display: "block", fontSize: 19, fontWeight: 400 }}>{g.title}</span>
           <span className="sub" style={{ display: "block" }}>{[when(g.starts_at), g.area, gatheringCategories[g.category as keyof typeof gatheringCategories]].filter(Boolean).join(" · ")}</span>
         </span>
         {g.mine && label[g.mine] && <span className={"pill" + (g.mine === "invited" ? " accent" : "")}>{label[g.mine]}</span>}
         <span className="chev"><Icon name="chevron" /></span>
-      </a>
+      </Link>
     </li>
   );
   return (
     <div className="page">
-      <Head title="Gatherings" back={{ href: "/app/network", label: "Network" }} actions={<a className="round" href="/app/gatherings/new" aria-label="Create a gathering"><Icon name="plus" /></a>} />
+      <Head title="Gatherings" back={{ href: "/app/network", label: "Network" }} actions={<Link className="round" href="/app/gatherings/new" aria-label="Create a gathering"><Icon name="plus" /></Link>} />
       <p className="list-label">Yours</p>
       {mine.length ? <ul className="list">{mine.map((g) => <Row key={g.id} g={g} />)}</ul> : <p className="card secondary">Gatherings you host, join or are invited to appear here.</p>}
       <p className="list-label">Open to you</p>
       {discover.length ? (
         <ul className="list">{discover.map((g) => <Row key={g.id} g={g} />)}</ul>
       ) : (
-        <Empty icon="calendar" title="Nothing to discover yet" action={<a className="btn primary" href="/app/gatherings/new">Host one</a>}>
+        <Empty icon="calendar" title="Nothing to discover yet" action={<Link className="btn primary" href="/app/gatherings/new">Host one</Link>}>
           Gatherings shared with all members, your connections or your communities appear here.
         </Empty>
       )}

@@ -7,7 +7,7 @@
  *   - showing Web Push notifications, whose text the server already made general;
  *   - opening the right page when a notification is tapped, on this origin only.
  */
-const VERSION = "circles-sw-2";
+const VERSION = "circles-sw-3";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -75,16 +75,31 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/*
+ * An open Circles window moves to the page in place, keeping its state and scroll position;
+ * one that does not answer within a moment (an older page, or one still loading) is navigated.
+ */
+function ask(client, url) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(false), 800);
+    channel.port1.onmessage = () => { clearTimeout(timer); resolve(true); };
+    client.postMessage({ type: "circles:open", url }, [channel.port2]);
+  });
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+  const path = safePath(event.notification.data && event.notification.data.url);
+  const target = new URL(path, self.location.origin).href;
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
       for (const client of windows) {
         const open = new URL(client.url);
-        if (open.origin === self.location.origin && open.pathname.startsWith("/app/") && "navigate" in client) {
-          return client.focus().then(() => client.navigate(target));
-        }
+        if (open.origin !== self.location.origin || !open.pathname.startsWith("/app/")) continue;
+        await client.focus();
+        if (await ask(client, path)) return;
+        if ("navigate" in client) return client.navigate(target);
       }
       return self.clients.openWindow(target);
     }),

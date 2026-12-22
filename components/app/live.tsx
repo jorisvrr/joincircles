@@ -1,7 +1,8 @@
 "use client";
+import Link from "next/link";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Database } from "@/lib/database.types";
 import { Icon } from "./icons";
 
@@ -64,6 +65,19 @@ export function LiveProvider({
   useEffect(() => setNotifications(unread.notifications), [unread.notifications]);
   useEffect(() => setMessages(unread.messages), [unread.messages]);
 
+  /* Something new arrived: pages kept in memory are out of date, so the one on screen is fetched again,
+     once, a moment later. A message in the open conversation is already shown by the conversation
+     itself; one in another conversation updates the list beside it. */
+  const here = useRef(path);
+  useEffect(() => { here.current = path; }, [path]);
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stale = useCallback((conversation?: string) => {
+    const open = /^\/app\/messages\/([0-9a-f-]{36})/.exec(here.current)?.[1];
+    if (open && (!conversation || conversation === open)) return;
+    clearTimeout(later.current);
+    later.current = setTimeout(() => router.refresh(), 1200);
+  }, [router]);
+
   useEffect(() => {
     let channel: ReturnType<typeof client.channel> | undefined;
     let alive = true;
@@ -73,11 +87,15 @@ export function LiveProvider({
       await client.realtime.setAuth(token);
       channel = client
         .channel("member:" + me)
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `recipient=eq.${me}` }, () =>
-          setNotifications(true),
-        )
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `recipient=eq.${me}` }, () => {
+          setNotifications(true);
+          stale();
+        })
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
-          if ((payload.new as { sender: string }).sender !== me) setMessages(true);
+          const message = payload.new as { sender: string; conversation_id: string };
+          if (message.sender === me) return;
+          setMessages(true);
+          stale(message.conversation_id);
         })
         .subscribe();
     })();
@@ -91,12 +109,22 @@ export function LiveProvider({
       clearInterval(timer);
       if (channel) client.removeChannel(channel);
     };
-  }, [client, me]);
+  }, [client, me, stale]);
 
   useEffect(() => {
     // The worker caches nothing; it gives an offline screen and shows push notifications.
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/app/" }).catch(() => undefined);
-  }, []);
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/app/" }).catch(() => undefined);
+    /* A tapped notification opens its page here, in place, instead of reloading the app. */
+    const open = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: unknown } | null;
+      if (data?.type !== "circles:open" || typeof data.url !== "string" || !/^\/app\/[a-z0-9/_@.-]*$/i.test(data.url) || data.url.includes("..")) return;
+      event.ports[0]?.postMessage("ok");
+      router.push(data.url);
+    };
+    navigator.serviceWorker.addEventListener("message", open);
+    return () => navigator.serviceWorker.removeEventListener("message", open);
+  }, [router]);
 
   useEffect(() => {
     /* What arrived while the phone was asleep or offline never came through Realtime: ask again. */
@@ -177,19 +205,19 @@ export function Seen({ kind }: { kind: "notifications" | "messages" }) {
 export function Bell() {
   const live = useLive();
   return (
-    <a className="round" href="/app/notifications" aria-label={live?.notifications ? "Notifications, new" : "Notifications"}>
+    <Link className="round" href="/app/notifications" aria-label={live?.notifications ? "Notifications, new" : "Notifications"}>
       <Icon name="bell" />
       {live?.notifications && <span className="dot" />}
-    </a>
+    </Link>
   );
 }
 
 export function MessagesButton() {
   const live = useLive();
   return (
-    <a className="round" href="/app/messages" aria-label={live?.messages ? "Messages, unread" : "Messages"}>
+    <Link className="round" href="/app/messages" aria-label={live?.messages ? "Messages, unread" : "Messages"}>
       <Icon name="messages" />
       {live?.messages && <span className="dot" />}
-    </a>
+    </Link>
   );
 }

@@ -9,21 +9,22 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Public site and applications | Live |
 | Emails to applicants | Live |
 | Application retention and deletion | Live, tested. The first automatic deletion falls due in December 2027 |
-| Visits counted by Vercel | Live, but also on the review room. The fix is ready on its own branch |
+| Visits counted by Vercel | Live, public pages only (the review room is no longer counted) |
 | Encrypted daily backup | Live code, **not yet confirmed in production** |
 | Encrypted copies of photos | Built, tested locally. Restoring from Vercel’s storage itself is untested |
-| City suggestions and country | Built, tried on an iPhone by the founder, not yet live |
-| Member platform, invitations, review room sections | Built, closed |
+| City suggestions and country | Live, tried on an iPhone by the founder |
+| Member platform, invitations, review room sections | Live, closed: only the founder has an account, used on a Mac and as the installed iPhone app |
+| Verification and Affiliate role, desktop layouts (side-by-side messages, a right-hand column), speed work | Built and tested locally on `claude/refine`, awaiting the founder. Needs one SQL file in production before merging ([steps and how to go back](PLATFORM.md#update-verification-affiliates-and-the-refinement-clauderefine)); the code live now was tested against that file |
 | Concierge | Code complete, turned off. Members see “Available soon.” |
 | Stories, native app connection | Not started, on purpose |
 
 ## Before anything of the platform goes live
 
-- [ ] The visits fix is merged, so the review room’s address no longer reaches Vercel.
+- [x] The visits fix is merged, so the review room’s address no longer reaches Vercel.
 - [ ] The review room shows a **Last backup**, and `npm run backup check` opens that file.
-- [ ] The city field is merged, with its SQL file run first.
+- [x] The city field is merged, with its SQL file run first.
 - [ ] The founder has read and approved the [members’ privacy notice](../app/app/privacy/page.tsx), including erasing revoked accounts after 90 days. Consider having a lawyer read it: a membership can reveal a lot about a person.
-- [ ] The steps under [Opening it](PLATFORM.md#opening-it-step-by-step), 1 to 6.
+- [x] The steps under [Opening it](PLATFORM.md#opening-it-step-by-step), 1 to 6.
 
 ## Before testers
 
@@ -48,16 +49,18 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Kind | What | Result |
 |---|---|---|
 | Unit tests | Validation, dates, links, usernames, emails, monitoring | 29 passed |
-| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff | 28 passed |
-| Automated browsers | Chromium at desktop size and WebKit at iPhone size, against a local Supabase, with several accounts at once in separate browsers | 48 passed, 2 skipped on purpose (each checks something only the other browser has). In one earlier full run, step 9 of the journey failed once and didn’t come back in four further runs, one of them with the computer fully loaded |
+| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff; verification and the Affiliate role; no table or view gives more rights than it should | 35 passed |
+| Automated browsers | Chromium at desktop size and WebKit at iPhone size, against a local Supabase, with several accounts at once in separate browsers; since this update also the side-by-side inbox and that signing out leaves nothing private in the browser | 50 passed, 2 skipped on purpose (each checks something only the other browser has). In one earlier full run, step 9 of the journey (message requests) failed once; it hasn’t come back in any run since, on 22 December included. Its cause is still unknown; the step now records what both browsers showed and the relevant rows if it fails again |
 | Earlier version | The code that is live now, against a database with all new migrations: an application, its emails, the schedule, a backup that opens, the review room’s sign-in | Passed |
-| Widths | 18 screens at 13 widths from 320 to 1920 px, in Chromium and WebKit: nothing wider than the screen, no page errors | 468 renders, passed |
+| Earlier version, this update | The code live on 22 December (`7c329d8`), its whole browser suite, against a database with `202612220001_marks.sql` applied | 50 passed, 2 skipped on purpose |
+| Undoing this update | The undo script on a migrated database, compared with a database that never had the file, then the file applied again; also with 29 fictional members, one of them an Affiliate | Same structure as before, no member, post or message lost, and again 1 verified, 0 Affiliates |
+| Widths | 18 screens at 16 widths from 320 to 1920 px (including 959/960, 1100 and 1199/1200 around the new layouts), in Chromium and WebKit: nothing wider than the screen, no page errors | 576 renders, passed |
 | Visits | Which pages load Vercel’s counting script, and what a counted address may contain | Only `/`, `/apply`, `/privacy`, without query |
 | In the browser runs | Accessibility rules (WCAG 2.1 AA) on the main screens, losing the connection while sending, a restore after losing everything (photos included), another time zone than the server’s | Passed |
 | Simulated only | Phone sizes, touch, the phone keyboard | Not the same as a phone |
 | Slow connection, simulated | 1.6 Mbit/s with 150 ms delay and a phone four times slower than a Mac: first visit to the home page, the form, login and Today | 1.4–2.1 s until readable, 190–310 KB. Each page after that 0.25–0.6 s |
-| Real devices | City field on an iPhone, by the founder | Works |
-| **Not done** | The platform on any real device, Instagram’s browser, Outlook for Windows, real push notifications, a real slow connection, many members at once, restoring photos from Vercel’s storage, production itself | |
+| Real devices | City field on an iPhone, by the founder. The platform on the founder’s Mac and as the installed iPhone app with notifications allowed, by the founder | Works |
+| **Not done** | The platform on an Android phone or by anyone but the founder, this update on any real device, a push notification actually arriving on a phone, Instagram’s browser, Outlook for Windows, a real slow connection, many members at once, restoring photos from Vercel’s storage, production itself | |
 
 ## Known limits
 

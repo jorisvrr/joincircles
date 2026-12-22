@@ -1,6 +1,7 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PostCard, Rich, type CommentView } from "@/components/app/blocks";
+import { Marks, PostCard, Rich, type CommentView } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { CommentForm, CommentTools } from "@/components/app/interactive";
 import { Icon } from "@/components/app/icons";
@@ -22,10 +23,11 @@ export default async function Post({ params }: { params: Promise<{ id: string }>
     return (
       <li key={c.id}>
         <article className="reply" aria-label={"Reply by " + c.authorName}>
-          <a href={profile} tabIndex={-1} aria-hidden="true"><Avatar name={c.authorName} src={c.authorAvatar} size={c.parent ? 30 : 38} /></a>
+          <Link href={profile} tabIndex={-1} aria-hidden="true"><Avatar name={c.authorName} src={c.authorAvatar} size={c.parent ? 30 : 38} /></Link>
           <div>
             <div className="footnote">
-              <a href={profile} style={{ color: "var(--label)", fontWeight: 600, textDecoration: "none" }}>{c.authorName}</a> · {ago(c.created_at)}
+              <Link href={profile} style={{ color: "var(--label)", fontWeight: 600, textDecoration: "none" }}>{c.authorName}</Link>
+              <Marks designation={c.designation} verified={c.verified} /> · {ago(c.created_at)}
               {c.edited_at ? " · Edited" : ""}
             </div>
             <p className="body"><Rich text={c.body} known={talk.known} /></p>
@@ -41,9 +43,9 @@ export default async function Post({ params }: { params: Promise<{ id: string }>
   };
   return (
     <div className="page">
-      <a className="back" href="/app/network"><Icon name="back" />Network</a>
+      <Link className="back" href="/app/network"><Icon name="back" />Network</Link>
       <div style={{ marginTop: 8 }}>
-        <PostCard post={post} me={v.id} known={known} when={ago(post.created_at)} link={false} />
+        <div className="feed solo"><PostCard post={post} me={v.id} known={known} when={ago(post.created_at)} link={false} /></div>
       </div>
       <section className="section" aria-label="Replies">
         <ul className="replies">{talk.threads.map((c) => reply(c, c.id))}</ul>
