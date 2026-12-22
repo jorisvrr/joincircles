@@ -5,6 +5,7 @@ import { NOTICE } from "@/lib/application";
 import { connection } from "next/server";
 import { environment } from "@/lib/server/config";
 import { Back } from "@/components/brand";
+import { Visits } from "@/components/visits";
 export const metadata: Metadata = {
   title: "Application privacy — " + site.title,
   description:
@@ -108,6 +109,13 @@ export default async function Privacy({
             minutes and is removed on subsequent traffic.
           </p>
           <p>
+            Vercel also counts visits to the public pages of this site for us,
+            such as which page was opened, from which site and country, and on
+            what kind of device. It sets no cookies, doesn’t follow you to other
+            sites and never sees your answers. We rely on our legitimate
+            interest in knowing how the site is used.
+          </p>
+          <p>
             Vercel hosts the site and Supabase provides the database and
             administrator authentication. Applications are processed on servers
             in Frankfurt, Germany, and stored in a database in London, United
@@ -146,6 +154,7 @@ export default async function Privacy({
           </p>
         </>
       )}
+      <Visits />
     </main>
   );
 }

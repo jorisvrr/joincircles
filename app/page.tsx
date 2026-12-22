@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ViewTransition } from "react";
 import Link from "next/link";
 import { Instagram, Orbit, Reveal, SharedOrbit } from "@/components/brand";
+import { Visits } from "@/components/visits";
 import { ResumeHint } from "@/components/resume";
 import { site } from "@/lib/site";
 
@@ -53,6 +54,7 @@ export default function Home() {
             <Link href="/privacy">Privacy</Link>
           </span>
         </footer>
+        <Visits />
       </div>
     </ViewTransition>
   );
