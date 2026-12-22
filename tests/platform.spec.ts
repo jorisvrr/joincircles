@@ -208,7 +208,7 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await email(ben.email, /./);
       expect((await mailTo(ben.email)).some((e) => e.html.includes("/app/join"))).toBe(false);
       await section(admin, "Invitations");
-      await admin.getByRole("checkbox", { name: new RegExp(ben.name) }).last().check();
+      await admin.getByRole("checkbox", { name: new RegExp(ben.email) }).check();
       await admin.getByLabel("Group (optional)").first().fill(cohort);
       await admin.getByRole("button", { name: "Invite selected" }).click();
       await expect(admin.getByText("One person was invited.")).toBeVisible();

@@ -513,7 +513,7 @@ begin
       left join lateral (select * from admin.access_codes ac where ac.member_id = m.id order by ac.created_at desc limit 1) c on true
       where m.status in ('invited', 'onboarding') limit 200) x), '[]'),
     'approved', coalesce((select jsonb_agg(to_jsonb(x) order by x.name) from (
-      select a.id, a."fullName" as name, a.role, a.city, a.country from intake.applications a
+      select a.id, a."fullName" as name, a.email, a.role, a.city, a.country from intake.applications a
       where a.status = 'Approved' and not exists (select 1 from public.members m where m.application_id = a.id)
         and not exists (select 1 from auth.users u join public.members m on m.id = u.id where lower(u.email) = lower(a.email))
       limit 200) x), '[]'),

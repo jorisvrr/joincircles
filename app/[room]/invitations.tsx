@@ -21,7 +21,7 @@ type Open = {
 };
 type Data = {
   open: Open[];
-  approved: { id: string; name: string; role: string; city: string; country: string }[];
+  approved: { id: string; name: string; email: string; role: string; city: string; country: string }[];
   cohorts: string[];
 };
 
@@ -141,7 +141,8 @@ export function Invitations({ openMember }: { openMember: (id: string) => void }
                       <input type="checkbox" name="app" value={a.id} />
                       <span>
                         {a.name}
-                        <span className="muted">{[a.role, a.city].filter(Boolean).join(" · ")}</span>
+                        {/* Two people can share a name: the address tells them apart. */}
+                        <span className="muted">{[a.email, a.role, a.city].filter(Boolean).join(" · ")}</span>
                       </span>
                     </label>
                   ))}
