@@ -295,7 +295,6 @@ async function main() {
     await note("gatherings", "gathering.joined", ids[1], "/app/gatherings", 60 * 30, true);
     for (let k = 0; k < 10; k++) await note("connections", "connection.accepted", ids[k], "/app/network", 60 * 24 * (3 + k), true);
   });
-  await sql.end();
   // As in production, the founder is verified. Two fictional members show the other combinations:
   // a verified Affiliate with their section filled in, and a verified Member.
   await sql`insert into admin.verifications (member_id, verified_by, note) values (${me}, ${me}, 'Demo') on conflict do nothing`;
@@ -313,6 +312,7 @@ async function main() {
         'A first walk-through of your space without charge, and members-only studio evenings.')`;
   }
   if (known) await sql`insert into admin.verifications (member_id, verified_by, note) values (${known}, ${me}, 'Demo')`;
+  await sql.end();
   console.log(`Filled: ${ids.length} members, posts, conversations, gatherings and notifications. Sign in as reviewer@example.invalid.`);
 }
 await main();

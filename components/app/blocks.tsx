@@ -208,7 +208,7 @@ export function PostCard({ post, me, known, when, link = true }: { post: PostVie
           ) : (
             <span className="act" aria-hidden="true"><Icon name="reply" /><span>{post.comments || ""}</span></span>
           )}
-          {own ? <span className="act quiet" title="Only you see reactions to your posts."><Icon name="heart" /><span>{post.reactedBy?.length || ""}</span></span> : <Reactions post={post.id} mine={post.myReaction} />}
+          {own ? <span className="act quiet" title="Reactions are private: only you see who appreciated your post."><Icon name="heart" /></span> : <Reactions post={post.id} mine={post.myReaction} />}
           <SaveButton post={post.id} saved={post.saved} />
           <ShareButton post={post.id} />
         </footer>
