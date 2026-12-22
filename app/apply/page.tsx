@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { Visits } from "@/components/visits";
 import { Wizard } from "@/components/wizard";
 import { environment, intake } from "@/lib/server/config";
 import { site } from "@/lib/site";
@@ -12,5 +13,10 @@ export const metadata: Metadata = {
 };
 export default async function Apply() {
   await connection();
-  return <Wizard mode={intake()} production={environment() === "production"} />;
+  return (
+    <>
+      <Wizard mode={intake()} production={environment() === "production"} />
+      <Visits />
+    </>
+  );
 }
