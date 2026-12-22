@@ -14,6 +14,7 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Encrypted copies of photos | Built, tested locally. Restoring from Vercel’s storage itself is untested |
 | City suggestions and country | Built, tried on an iPhone by the founder, not yet live |
 | Member platform, invitations, review room sections | Built, closed |
+| Interface refinement, verification and Affiliate role | Built and tested locally on `claude/refine`, awaiting the founder’s review. Needs one SQL file in production before merging |
 | Concierge | Code complete, turned off. Members see “Available soon.” |
 | Stories, native app connection | Not started, on purpose |
 
@@ -48,8 +49,8 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Kind | What | Result |
 |---|---|---|
 | Unit tests | Validation, dates, links, usernames, emails, monitoring | 29 passed |
-| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff | 28 passed |
-| Automated browsers | Chromium at desktop size and WebKit at iPhone size, against a local Supabase, with several accounts at once in separate browsers | 48 passed, 2 skipped on purpose (each checks something only the other browser has). In one earlier full run, step 9 of the journey failed once and didn’t come back in four further runs, one of them with the computer fully loaded |
+| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff; verification and the Affiliate role | 34 passed |
+| Automated browsers | Chromium at desktop size and WebKit at iPhone size, against a local Supabase, with several accounts at once in separate browsers | 50 passed, 2 skipped on purpose (each checks something only the other browser has). In one earlier full run, step 9 of the journey (message requests) failed once; it hasn’t come back since, including six more passes in both browsers on 22 December. Its cause is still unknown |
 | Earlier version | The code that is live now, against a database with all new migrations: an application, its emails, the schedule, a backup that opens, the review room’s sign-in | Passed |
 | Widths | 18 screens at 13 widths from 320 to 1920 px, in Chromium and WebKit: nothing wider than the screen, no page errors | 468 renders, passed |
 | Visits | Which pages load Vercel’s counting script, and what a counted address may contain | Only `/`, `/apply`, `/privacy`, without query |
