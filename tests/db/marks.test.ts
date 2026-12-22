@@ -116,3 +116,19 @@ test("the review list filters by role and verification", () =>
     assert.ok(!unverified.some((r) => r.id === ids.bob));
     assert.ok(unverified.some((r) => r.id === ids.alice));
   }));
+
+test("no table or view gives anon anything, or members more than reading and writing", () =>
+  scenario(async (tx) => {
+    // Truncate, trigger, references and maintain ignore row-level security or reach past it; only the
+    // platform's own roles may hold them. Anon holds nothing in these schemas at all.
+    const loose = await tx`
+      select n.nspname || '.' || c.relname || ': ' || r.rolname || ' ' || a.privilege_type as grant
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(c.relacl) a
+      join pg_roles r on r.oid = a.grantee
+      where n.nspname in ('public', 'admin', 'private', 'intake') and c.relkind in ('r', 'v', 'm', 'p')
+        and (r.rolname = 'anon' or (r.rolname = 'authenticated' and a.privilege_type not in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')))
+      order by 1`;
+    assert.deepEqual(loose.map((r) => r.grant), []);
+  }));

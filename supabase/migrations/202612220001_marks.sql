@@ -73,6 +73,9 @@ create policy own_update on public.affiliate_profiles for update to authenticate
   using (member_id = (select auth.uid()) and (select private.may_edit()))
   with check (member_id = (select auth.uid()) and private.is_affiliate((select auth.uid())));
 
+-- Nothing beyond what is granted here: a new table in public otherwise picks up the platform's
+-- default grants (truncate and others) for anon and authenticated.
+revoke all on public.affiliate_profiles from public, anon, authenticated;
 grant select on public.affiliate_profiles to authenticated;
 grant insert (organisation, services, expertise, places, website, offer),
   update (organisation, services, expertise, places, website, offer) on public.affiliate_profiles to authenticated;

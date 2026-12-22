@@ -19,7 +19,7 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 | `admin` | `circles_web`, from the server | Staff, the audit log, access codes, reserved handles, concierge notes, emails to members, sign-in and error records, staff functions |
 | `intake` | `circles_web` | Applications |
 
-**API exposure.** `auto_expose_new_tables` is off. Every grant to `authenticated` is written out at the end of `202612180001_platform.sql`, column by column where a member may write. `anon` has no access to anything.
+**API exposure.** `auto_expose_new_tables` is off. Every grant to `authenticated` is written out at the end of `202612180001_platform.sql`, column by column where a member may write. `anon` has no access to anything. A migration that creates a table or view in `public` first revokes everything from `public`, `anon` and `authenticated` and then grants what is needed: otherwise the platform's default rights (including `TRUNCATE`, which ignores row-level security) come with it. A database test fails if any table or view gives `anon` anything, or `authenticated` more than select, insert, update and delete.
 
 ## Tables (public)
 
