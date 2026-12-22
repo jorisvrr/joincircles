@@ -31,7 +31,7 @@ export default async function Account() {
   const avatar = await signed(v, "avatars", [p.avatar_path]);
   return (
     <div className="page">
-      <Head title="Account" back={{ href: "/app/today", label: "Today" }} />
+      <Head title="Account" back={{ href: "/app/today", label: "Today", top: true }} />
       <MemberCard name={p.full_name} city={p.city} number={v.member.number} founder={v.member.designation === "founder"} since={v.member.joined_at} />
       <ul className="list section">
         <li>
@@ -68,7 +68,7 @@ export default async function Account() {
         <li><a className="row" href="/app/account/delete" style={{ color: "var(--danger)" }}>Delete account</a></li>
       </ul>
       <p className="list-foot">
-        Signed in as {v.email}. <a className="link" href="/privacy">How Circles uses your information</a>
+        Signed in as {v.email}. <a className="link" href="/app/privacy">How Circles uses your information</a>
       </p>
     </div>
   );

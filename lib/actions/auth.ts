@@ -12,10 +12,11 @@ import { accessHash, allowed, allowedFor, db, origins } from "@/lib/server/datab
 import { origin } from "@/lib/server/origin";
 import { contact } from "@/lib/server/mail";
 import { sendToMember } from "@/lib/server/member-mail";
+import { eraseMember } from "@/lib/server/leave";
 import { reason } from "@/lib/server/reason";
 import { newPassword, passwordChanged } from "@/lib/emails/letters";
 import { normaliseCode, validCode } from "@/lib/access-code";
-import { password, safeNext } from "@/lib/platform";
+import { MEMBER_NOTICE, password, safeNext } from "@/lib/platform";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -94,7 +95,7 @@ export async function join(_: FormState, form: FormData): Promise<FormState> {
     }
     const member = await db().begin(async (sql) => {
       if (!validCode(code)) return;
-      const [row] = await sql`select admin.redeem_code(${email},${accessHash(email, code)}) as member`;
+      const [row] = await sql`select admin.redeem_code(${email},${accessHash(email, code)},${MEMBER_NOTICE}) as member`;
       /* A wrong guess is saved as well: it counts against the code. */
       if (!row.member) return;
       const { error } = await serviceClient().auth.admin.updateUserById(row.member, {
@@ -208,11 +209,8 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
   if (!(await allowedFor("member-account", v.email, 15).catch(() => false))) return enough;
   const { error: wrong } = await stranger().auth.signInWithPassword({ email: v.email, password: field(form, "password") });
   if (wrong) return { error: "That password isn't right." };
-  const admin = serviceClient();
   try {
-    await removePhotos(v.id);
-    const { error } = await admin.auth.admin.deleteUser(v.id);
-    if (error) throw error;
+    await eraseMember(v.id);
   } catch (error) {
     console.error("account.delete_failed " + reason(error));
     return { error: "Your account couldn't be deleted. Try again, or write to us." };
@@ -220,15 +218,4 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
   await note("account.deleted", v.id, h);
   await v.supabase.auth.signOut({ scope: "local" }).catch(() => {});
   redirect("/app?deleted=1");
-}
-async function removePhotos(member: string) {
-  const storage = serviceClient().storage;
-  for (const bucket of ["avatars", "media", "chat", "feedback"])
-    for (;;) {
-      const { data, error } = await storage.from(bucket).list(member, { limit: 500 });
-      if (error) throw error;
-      if (!data.length) break;
-      const { error: kept } = await storage.from(bucket).remove(data.map((f) => `${member}/${f.name}`));
-      if (kept) throw kept;
-    }
 }

@@ -29,7 +29,7 @@ export default async function Gatherings() {
   );
   return (
     <div className="page">
-      <Head title="Gatherings" back={{ href: "/app/today", label: "Today" }} actions={<a className="round" href="/app/gatherings/new" aria-label="Create a gathering"><Icon name="plus" /></a>} />
+      <Head title="Gatherings" back={{ href: "/app/network", label: "Network" }} actions={<a className="round" href="/app/gatherings/new" aria-label="Create a gathering"><Icon name="plus" /></a>} />
       <p className="list-label">Yours</p>
       {mine.length ? <ul className="list">{mine.map((g) => <Row key={g.id} g={g} />)}</ul> : <p className="card secondary">Gatherings you host, join or are invited to appear here.</p>}
       <p className="list-label">Open to you</p>

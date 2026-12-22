@@ -853,6 +853,8 @@ export type Database = {
           invited_at: string;
           is_test: boolean;
           joined_at: string | null;
+          notice_at: string | null;
+          notice_version: string | null;
           number: number;
           onboarding_step: string;
           status: string;
@@ -867,6 +869,8 @@ export type Database = {
           invited_at?: string;
           is_test?: boolean;
           joined_at?: string | null;
+          notice_at?: string | null;
+          notice_version?: string | null;
           number?: number;
           onboarding_step?: string;
           status?: string;
@@ -880,6 +884,8 @@ export type Database = {
           invited_at?: string;
           is_test?: boolean;
           joined_at?: string | null;
+          notice_at?: string | null;
+          notice_version?: string | null;
           number?: number;
           onboarding_step?: string;
           status?: string;

@@ -982,6 +982,17 @@ test("roles: only the founder grants them, never to themselves, and never the fo
     await rejects(asStaff(tx, ids.alice, () => tx`select admin.overview()`), /Forbidden/);
   }));
 
+test("an ended membership is up for deletion after 90 days, and only then", () =>
+  scenario(async (tx) => {
+    await founder(tx);
+    const due = async () => (await server(tx, () => tx`select id from admin.departed() id`)).map((r) => r.id);
+    await asStaff(tx, ids.founder, () => tx`select admin.set_status(${ids.bob}, 'revoke', 'Fabricated')`);
+    assert.deepEqual(await due(), []);
+    await tx`update public.members set status_changed_at = now() - interval '91 days'`;
+    assert.deepEqual(await due(), [ids.bob]);
+    await rejects(as(tx, "alice", () => tx`select admin.departed()`), /permission denied/);
+  }));
+
 test("every table has row-level security and a place in the backup", async () => {
   const open = await sql`select n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind = 'r' and n.nspname in ('public', 'private', 'admin') and not c.relrowsecurity`;

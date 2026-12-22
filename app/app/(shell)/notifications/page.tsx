@@ -54,7 +54,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
       <Seen kind="notifications" />
       <Head
         title="Notifications"
-        back={{ href: "/app/today", label: "Today" }}
+        back={{ href: "/app/today", label: "Today", top: true }}
         actions={unread ? <ActionButton className="btn small" action={readAllNotifications}>Mark all read</ActionButton> : undefined}
       />
       <nav className="chips scroll" aria-label="Filter">

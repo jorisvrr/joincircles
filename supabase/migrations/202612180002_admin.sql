@@ -220,13 +220,14 @@ end $$;
 
 -- Uses the code up. The server sets the member's own password in the same transaction, so a code is
 -- never spent without a credential to show for it. The member then sets up their profile.
-create function admin.redeem_code(address text, hash text) returns uuid
+create function admin.redeem_code(address text, hash text, notice text default null) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare who uuid := admin.check_code(address, hash);
 begin
   if who is null then return null; end if;
   update admin.access_codes c set used_at = now() where c.member_id = who and c.used_at is null and c.revoked_at is null;
-  update public.members set status = 'onboarding', status_changed_at = now() where id = who;
+  update public.members set status = 'onboarding', status_changed_at = now(), notice_version = notice,
+    notice_at = case when notice is not null then now() end where id = who;
   insert into private.onboarding (member_id, step) values (who, 'started') on conflict do nothing;
   insert into admin.actions (actor, action, target_member, target_kind, target_id) values (who, 'code.used', who, 'member', who);
   return who;

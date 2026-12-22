@@ -631,7 +631,7 @@ begin
   perform private.throttle('export', 5, interval '1 day');
   return jsonb_build_object('exported_at', now(),
     'account', (select jsonb_build_object('email', u.email, 'membership', m.number, 'status', m.status, 'designation', m.designation,
-      'invited_at', m.invited_at, 'joined_at', m.joined_at) from public.members m join auth.users u on u.id = m.id where m.id = me),
+      'invited_at', m.invited_at, 'joined_at', m.joined_at, 'privacy_notice', m.notice_version, 'privacy_notice_at', m.notice_at) from public.members m join auth.users u on u.id = m.id where m.id = me),
     'profile', (select to_jsonb(p) - 'member_id' from public.profiles p where p.member_id = me),
     'settings', (select to_jsonb(s) - 'member_id' from public.member_settings s where s.member_id = me),
     'connections', coalesce((select jsonb_agg(jsonb_build_object('name', p.full_name, 'username', p.handle, 'status', c.status,
@@ -683,6 +683,11 @@ begin
   delete from auth.users u using public.members m where m.id = u.id and m.status = 'invited' and m.joined_at is null
     and m.invited_at < now() - interval '90 days';
 end $$;
+-- Memberships that ended 90 days ago: nobody has seen them since, and now the server erases them, files first.
+create function admin.departed() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select id from public.members where status = 'revoked' and designation <> 'founder' and status_changed_at < now() - interval '90 days' limit 50
+$$;
 
 -- A request that has been answered no longer asks for anything: its notification counts as read.
 create function private.request_answered() returns trigger

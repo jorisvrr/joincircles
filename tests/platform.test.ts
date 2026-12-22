@@ -48,8 +48,10 @@ test("links are https addresses of the right site, and an Instagram name will do
   };
   assert.deepEqual(read({ instagram: "@river.example" }), { links: [{ kind: "instagram", url: "https://instagram.com/river.example" }] });
   assert.ok("links" in read({ instagram: "instagram.com/river" }));
-  for (const wrong of [{ instagram: "https://elsewhere.example/river" }, { linkedin: "https://linkedin.com.elsewhere.example/in/x" }, { website: "javascript:alert(1)" }])
-    assert.ok("error" in read(wrong as Record<string, string>), JSON.stringify(wrong));
+  const refused: Record<string, string>[] = [
+    { instagram: "https://elsewhere.example/river" }, { linkedin: "https://linkedin.com.elsewhere.example/in/x" }, { website: "javascript:alert(1)" },
+  ];
+  for (const wrong of refused) assert.ok("error" in read(wrong), JSON.stringify(wrong));
   assert.ok(checkLink("website", "https://user:pass@example.com").error);
   assert.deepEqual(read({}), { links: [] });
 });

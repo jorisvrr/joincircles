@@ -62,6 +62,13 @@
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 calc(var(--tabbar) + 40px + env(safe-area-inset-bottom, 0px));
 }
 .page { width: min(100%, 720px); margin: 0 auto; padding: 0 20px; }
+.document { width: min(100%, 680px); margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 28px) 20px 80px; color: var(--label-2); line-height: 1.5; }
+.document .wordmark { font: 400 26px/1 var(--serif); color: var(--label); }
+.document h1 { margin: 36px 0 6px; font: 400 36px/1.15 var(--serif); color: var(--label); }
+.document h2 { margin: 32px 0 8px; font-size: 20px; font-weight: 600; color: var(--label); }
+.document p { margin: 0 0 12px; text-wrap: pretty; }
+.document ul { margin: 0 0 12px; padding-left: 20px; }
+.document li + li { margin-top: 6px; }
 .page.wide { width: min(100%, 1040px); }
 
 .tabbar {
@@ -103,6 +110,7 @@
   .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
   .tabbar { display: none; }
   .shell main { padding: 28px 0 64px; }
+  .back.top { display: none; }
   .sidebar {
     display: flex;
     flex-direction: column;

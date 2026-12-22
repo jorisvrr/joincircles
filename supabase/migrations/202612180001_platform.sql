@@ -97,7 +97,10 @@ create table public.members (
   application_id uuid unique,
   invited_at timestamptz not null default now(),
   joined_at timestamptz,
-  status_changed_at timestamptz not null default now()
+  status_changed_at timestamptz not null default now(),
+  -- Which privacy notice for members they confirmed, and when.
+  notice_version text check (notice_version ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+  notice_at timestamptz
 );
 alter sequence public.membership_number owned by public.members.number;
 

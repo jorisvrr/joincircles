@@ -6,6 +6,7 @@ import { db, reader } from "./database";
 import { reason } from "./reason";
 import { alert, contact, mail, summary, type Kind, type Person } from "./mail";
 import { sendToMember } from "./member-mail";
+import { eraseMember } from "./leave";
 import { platform } from "./platform";
 import { sendAnnouncements } from "./staff";
 import { updates } from "../emails/letters";
@@ -20,7 +21,9 @@ export async function vitals(): Promise<Vitals> {
 /** What each part of the platform keeps no longer than promised. */
 async function expire() {
   await db()`select intake.expire()`;
-  if (platform()) await db()`select admin.expire()`;
+  if (!platform()) return;
+  await db()`select admin.expire()`;
+  for (const { id } of await db()`select id from admin.departed() id`) await eraseMember(id);
 }
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

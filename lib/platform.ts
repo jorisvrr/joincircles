@@ -215,6 +215,9 @@ export function readLinks(form: FormData): { error: string } | { links: { kind: 
 export const onboardingSteps = ["name", "photo", "place", "work", "about", "interests", "links", "preferences", "card"] as const;
 export type OnboardingStep = (typeof onboardingSteps)[number];
 
+/** The version of app/app/privacy that a new member confirms. Raise it whenever that text changes. */
+export const MEMBER_NOTICE = "2026-12-21";
+
 /** How far a profile has got, and the most useful thing to add next. */
 export function completeness(p: Pick<Tables<"profiles">, "avatar_path" | "bio" | "currently" | "industry" | "interests" | "communities" | "looking_for" | "specialties" | "links">) {
   const parts: [done: boolean, next: string][] = [

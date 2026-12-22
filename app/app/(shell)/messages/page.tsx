@@ -23,7 +23,7 @@ export default async function Messages({ searchParams }: { searchParams: Promise
       <Seen kind="messages" />
       <Head
         title="Messages"
-        back={{ href: "/app/network", label: "Network" }}
+        back={{ href: "/app/network", label: "Network", top: true }}
         actions={<a className="round" href="/app/messages/new" aria-label="New message"><Icon name="plus" /></a>}
       />
       {requests.length > 0 && (

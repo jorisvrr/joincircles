@@ -13,12 +13,13 @@ export function Head({
   title: string;
   eyebrow?: ReactNode;
   actions?: ReactNode;
-  back?: { href: string; label: string };
+  /** `top`: the page is in the side bar itself, so on a wide screen the way back is already there. */
+  back?: { href: string; label: string; top?: boolean };
 }) {
   return (
     <>
       {back && (
-        <a className="back" href={back.href}>
+        <a className={back.top ? "back top" : "back"} href={back.href}>
           <Icon name="back" />
           {back.label}
         </a>
