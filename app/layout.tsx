@@ -1,7 +1,6 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { indexable, site } from "@/lib/site";
-import { Analytics } from "@vercel/analytics/next";
 
 const title = site.title + " — " + site.tagline;
 
@@ -40,10 +39,7 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        {children}
-        <Analytics />
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
