@@ -42,7 +42,7 @@ Have a password manager open. You will create several secrets. Never send them t
 
 1. Open **SQL Editor → New query**.
 2. Paste the whole of [202612170001_intake.sql](../supabase/migrations/202612170001_intake.sql) and press **Run**. It should say “Success. No rows returned”. If Supabase warns that the query changes or deletes things, confirm: the project is empty.
-3. Do the same with [202612170002_environment.sql](../supabase/migrations/202612170002_environment.sql). Then the same with [202612170003_review.sql](../supabase/migrations/202612170003_review.sql). And with [202612170004_operations.sql](../supabase/migrations/202612170004_operations.sql). Run these four files in this order, once each. If Supabase offers to “enable RLS”, choose to run without changes: the files already do that.
+3. Do the same with [202612170002_environment.sql](../supabase/migrations/202612170002_environment.sql). Then the same with [202612170003_review.sql](../supabase/migrations/202612170003_review.sql). And with [202612170004_operations.sql](../supabase/migrations/202612170004_operations.sql) and [202612170005_places.sql](../supabase/migrations/202612170005_places.sql). Run these five files in this order, once each. If Supabase offers to “enable RLS”, choose to run without changes: the files already do that.
 4. Make a password for the website's own database user. In a terminal:
 
    ```sh
@@ -76,7 +76,7 @@ Everything lives in a private area of the database called `intake`, which Supaba
 | `buckets` | Counters for the spam and sign-in limits. Scrambled addresses, valid for 15 minutes |
 | `deployment` | The single `production` mark |
 
-`applications` stores: full name, email (unique), WhatsApp, city, country, role, industries, current work, website, note about the work, Instagram, LinkedIn, other profile, travel, how they found Circles, referral, motivation, interests, contribution, comments, status, time received, form and privacy notice versions, the time they acknowledged the notice, and whether they want news by email.
+`applications` stores: full name, email (unique), WhatsApp, city, region, country and its code, role, industries, current work, website, note about the work, Instagram, LinkedIn, other profile, travel, how they found Circles, referral, motivation, interests, contribution, comments, status, time received, form and privacy notice versions, the time they acknowledged the notice, and whether they want news by email.
 
 | Who | May do |
 | --- | --- |
@@ -236,7 +236,7 @@ Every 15 minutes the website checks itself. Once a night it also makes an encryp
 | “Not sent” or “Couldn’t be sent” under **Emails to the applicant** | Vercel → **Logs**, search `mail.`. A 403 means the domain isn't verified yet or the key is wrong. Then press **Send now** |
 | “Email not delivered” in the list | The address refused the email, often because of a typing mistake. Look at the application for another way to reach them |
 | “Backups and checks are off” | It names the settings that are missing (part 8). Redeploy after adding them |
-| An alert that the backup isn’t working | Vercel → **Logs**, search `backup.failed`. What follows is the reason: a code such as `28P01` comes from the database login, “Vercel Blob” from the storage. Check `BACKUP_DATABASE_URL` and that the storage is still connected to the project. It is tried again by itself |
+| An alert that the backup isn’t working | Vercel → **Logs**, search `backup.failed`. What follows is the reason: `ENOTFOUND` means the wrong address: repeat step 3 with the **Transaction pooler**. A code such as `28P01` comes from the database login, “Vercel Blob” from the storage. Check `BACKUP_DATABASE_URL` and that the storage is still connected to the project. It is tried again by itself |
 | “We couldn't confirm receipt” on the form | The database refused or is paused. Check the `production` mark and the website password (part 2). The applicant's answers stay in their browser |
 
 ## Reviewing applications

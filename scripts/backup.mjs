@@ -41,6 +41,9 @@ async function login(certificate) {
   const uri = await ask("2. In Supabase choose Connect, Direct, Transaction pooler. Copy the address, paste it here\n   (it stays hidden) and press Enter. ");
   const [, project, host] = uri.match(/^postgres(?:ql)?:\/\/[a-z_]+(\.[a-z0-9]+)?:.*@([a-z0-9.-]+:\d+)\/postgres/) ?? [];
   if (!host) stop("That isn't the address. It starts with postgresql:// and ends with /postgres.");
+  /* The direct address works from a Mac but not from Vercel: Supabase serves it over IPv6 only. */
+  if (/^db\./.test(host) || !project)
+    stop("That's the direct address, which Vercel can't reach. Choose Transaction pooler: that address contains pooler.supabase.com and ends with :6543/postgres. Then start again.");
   const url = `postgresql://circles_backup${project ?? ""}:${password}@${host}/postgres`;
   const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 10, ssl: { ca, rejectUnauthorized: true } });
   try {
@@ -68,9 +71,14 @@ ${await identityToRecipient(secret)}`);
 async function open(file) {
   if (!file) stop("Name the backup file, for example: npm run backup check ~/Downloads/backup.age");
   const sealed = readFileSync(file);
+  if (!sealed.subarray(0, 22).equals(Buffer.from("age-encryption.org/v1\n")))
+    stop("This isn't a backup file, or the download didn't finish. Download it again.");
   const decrypter = new Decrypter();
+  const secret = await ask("Paste the private key (it stays hidden), then press Enter: ", "BACKUP_PRIVATE_KEY");
+  let mine;
   try {
-    decrypter.addIdentity(await ask("Paste the private key (it stays hidden), then press Enter: ", "BACKUP_PRIVATE_KEY"));
+    decrypter.addIdentity(secret);
+    mine = await identityToRecipient(secret);
   } catch {
     stop("That isn't a private key. It starts with AGE-SECRET-KEY-1.");
   }
@@ -78,7 +86,11 @@ async function open(file) {
   try {
     text = gunzipSync(await decrypter.decrypt(sealed)).toString("utf8");
   } catch {
-    stop("This key doesn't open this file, or the file is damaged.");
+    /* The public key isn't secret: comparing it with BACKUP_KEY in Vercel shows which half is wrong. */
+    stop(`This key doesn't open this file. Your private key belongs to this public key:
+  ${mine}
+If BACKUP_KEY in Vercel is different, backups are being made for another key: put this one in Vercel.
+If it's the same, this file was made before BACKUP_KEY was last changed: try a newer one.`);
   }
   const [head, ...lines] = text.split("\n");
   const { format, created, counts } = JSON.parse(head);

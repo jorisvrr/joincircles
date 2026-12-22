@@ -5,11 +5,13 @@ import { site } from "../site";
 export function environment() {
   return process.env.VERCEL_ENV || "development";
 }
+/* Supabase's direct address, db.….supabase.co, only answers over IPv6, which Vercel doesn't have. */
 const login = (url: string | undefined, role: string) => {
   const endpoint = URL.parse(url || "");
   return endpoint &&
     /^postgres(ql)?:$/.test(endpoint.protocol) &&
-    new RegExp(`^${role}(\\.[a-z0-9-]+)?$`).test(endpoint.username)
+    new RegExp(`^${role}(\\.[a-z0-9-]+)?$`).test(endpoint.username) &&
+    !/^db\.[a-z0-9]+\.supabase\.co$/.test(endpoint.hostname)
     ? endpoint
     : undefined;
 };

@@ -85,7 +85,8 @@ test("application, validation, recovery and private review", async ({
   await capture(page, info.project.name + "-greeting");
   await button("Continue");
   await page.locator("#city").fill("Delft");
-  await page.locator("#country").fill("Netherlands");
+  await page.getByRole("option", { name: "Delft, Netherlands" }).click();
+  await expect(page.locator("#country")).toHaveValue("Netherlands");
   /* Browser back returns to the previous question with its answer kept. */
   await page.goBack();
   await expect(page.locator("#fullName")).toHaveValue("River Example");

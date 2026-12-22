@@ -91,6 +91,9 @@ test("missing backup and monitoring settings are named", () => {
   process.env.BACKUP_DATABASE_URL = "postgres://circles_web.project@pooler.invalid/postgres";
   process.env.BACKUP_KEY = "AGE-SECRET-KEY-1" + "Q".repeat(58);
   assert.deepEqual(upkeepGaps(), ["BACKUP_DATABASE_URL", "BACKUP_KEY"]);
+  /* And the address that works from a Mac but not from Vercel. */
+  process.env.BACKUP_DATABASE_URL = "postgres://circles_backup@db.abcdefgh.supabase.co:5432/postgres";
+  assert.ok(upkeepGaps().includes("BACKUP_DATABASE_URL"));
   /* A test folder never replaces the storage outside development. */
   delete process.env.BLOB_STORE_ID;
   process.env.BACKUP_TEST_DIR = "/tmp/x";

@@ -126,7 +126,7 @@ async function transact(
         const f = command.filters;
         // Every filter except status: the status tabs show counts for the current search.
         const scope = sql`where (strpos(lower("fullName"),lower(${f.search}))>0 or strpos(email,lower(${f.search}))>0)
-     and strpos(lower(city||', '||country),lower(${f.location}))>0
+     and strpos(lower(concat_ws(', ',city,region,country)),lower(${f.location}))>0
      ${f.industry ? sql`and industries @> array[${f.industry}]::text[]` : sql``}
      ${f.role ? sql`and role=${f.role}` : sql``}
      ${f.source ? sql`and source=${f.source}` : sql``}`;
@@ -146,7 +146,7 @@ async function transact(
         const distribution =
           await sql`select interest,count(*)::int as count from intake.applications,unnest(benefits) as interest ${where} group by interest order by count desc, interest`;
         const items =
-          await sql`select id,"fullName",email,city,country,role,status,source,created_at,
+          await sql`select id,"fullName",email,city,region,country,role,status,source,created_at,
             exists(select from intake.emails e where e.application_id=applications.id and e.kind<>'notification' and e.state in ('bounced','complained')) as undelivered
             from intake.applications ${where} order by created_at desc,id limit 25 offset ${command.page * 25}`;
         const counts = Object.fromEntries(byStatus.map((r) => [r.status, r.count]));

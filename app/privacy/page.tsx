@@ -154,6 +154,11 @@ export default async function Privacy({
           </p>
         </>
       )}
+      <p className="footnote">
+        City names in the application form come from{" "}
+        <a href="https://www.geonames.org/">GeoNames</a>, used under{" "}
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      </p>
       <Visits />
     </main>
   );

@@ -7,7 +7,7 @@ Apply [migrations](../supabase/migrations) in filename order on a fresh PostgreS
 | Private intake relation | Purpose |
 | --- | --- |
 | deployment | Singleton environment label. Login, review and submission verify this label. |
-| applications | Stable random UUID, request UUID, digest, timestamps, role, industry array, projects, links, location, referral, travel, answers, contact details, benefit array, review status, form and notice versions, acknowledgement time and separate marketing preference. |
+| applications | Stable random UUID, request UUID, digest, timestamps, role, industry array, projects, links, city, region, country and ISO country code, referral, travel, answers, contact details, benefit array, review status, form and notice versions, acknowledgement time and separate marketing preference. |
 | history | Append-only through the review function. Application FK cascades on erasure. Reviewer Auth UUID, timestamp, old and new states, optional note. Notes can be recorded without changing status. |
 | admins | Operator-managed Supabase Auth UUID allowlist. Decoupled from auth.users so removal and testing work without copying identities. Revoke this row when disabling an administrator. |
 | emails | One row per application and kind (confirmation, notification, acceptance): sending, sent, failed, and what the provider reports: delayed, delivered, bounced, complained. `round` counts deliberate repeats. Claimed atomically before sending. Cascades on erasure. |
@@ -65,6 +65,14 @@ Every response carries a strict Content-Security-Policy (`default-src 'self'`, n
 **When a migration adds a table with records, add it to `tables` in backup.ts, to `order` in scripts/backup.mjs (parents first) and grant `circles_backup` select with a policy.** Reviewers are in the backup for reference and aren’t restored, because their UUIDs belong to one Supabase project. Hosted Auth isn’t included. The steps for restoring are in [Operations](OPERATIONS.md#backups).
 
 The tests make a backup, open it, refuse a wrong key, refuse a non-empty database, restore, and compare every row.
+
+## Places
+
+An application keeps the city, the region when the same country has another city by that name, the country’s name and its ISO 3166-1 code in `"countryCode"` (XK for Kosovo). The form sends a code from the list; the server sets the name from the code, so the two always agree. Region and code can be empty on applications from before migration 0005 and on ones sent from a form that was already open; a recognised country name still gets its code.
+
+Suggestions come from [GeoNames](https://www.geonames.org/) (CC BY 4.0, credited on the privacy page): about 64,000 places with at least 5,000 inhabitants or an administrative role, with other spellings. [scripts/places.mjs](../scripts/places.mjs) turns the download into static files by first two letters in `public/places/1`, the largest about 32 KB compressed. The browser requests one file per two letters, keeps it for a year and searches it on the device, so no outside service sees what someone types and there is no limit or cost per search. Without the files the city can still be typed, and so can a place that isn’t listed. The country list is part of the page. To refresh the data, follow the steps at the top of the script and use a new folder number.
+
+Use `PlaceFields` from [components/places.tsx](../components/places.tsx) wherever someone says where they live; onboarding and profile settings in the member platform should use it too, and copy all four values from the application.
 
 ## From application to member account
 

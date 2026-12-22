@@ -45,6 +45,11 @@ const config: NextConfig = {
         ],
       })),
       {
+        /* City suggestions. New data gets a new folder, so these never change. */
+        source: "/places/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         /* The review room and the API never belong in a search index. */
         source: "/api/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
