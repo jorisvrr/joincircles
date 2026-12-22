@@ -25,6 +25,7 @@ export default function MemberPrivacy() {
       <p>Your profile starts from your application: your name, place, work, interests and links. You see it first and can change or remove anything. Why you applied, what you told us privately and our notes about your application never become part of it.</p>
       <p>Your name, username, photo, profession, city and country are shown to members who can find you. For the rest you choose who sees it: all members, your connections or only you. You can also hide your profile altogether. Members see what you have in common, such as a mutual connection or a shared interest. They never see that you viewed their profile.</p>
       <p>Photos are saved again without their hidden details, such as where they were taken. Only members can open them.</p>
+      <p>Our founder can mark a profile as verified once we’ve confirmed who someone is, and can name someone an Affiliate: an official partner or representative of Circles. Members see the seal and the role beside the name. We record who set either, when and why. An Affiliate may add a short section about their organisation and services; members see it while that person is an Affiliate.</p>
 
       <h2>Posts, messages and gatherings</h2>
       <p>Posts and replies are seen by the members you share them with. Only the author of a post sees who reacted.</p>
@@ -37,6 +38,7 @@ export default function MemberPrivacy() {
       <h2>How Circles is used</h2>
       <p>To learn whether Circles works, we count per member and per day how often you opened it, how many profiles you viewed and how many searches you made. We don’t record which profiles, or what you searched for. We also count posts, connections, conversations and gatherings, never what’s in them. This stays in our own database and isn’t shared with an analytics company.</p>
       <p>Feedback you send includes your kind of device, your browser and the screen you came from, so we can find the problem.</p>
+      <p>On your device, Circles keeps your recent searches and any message or post you haven’t sent yet, so you don’t lose them. Signing out removes them.</p>
 
       <h2>Notifications and email</h2>
       <p>You choose what you’re notified about. A push notification passes through the maker of your browser or phone and never contains the text of a message. By default it doesn’t contain a name either. We email you about your account and security. News, and a reminder when something is waiting, only arrive if you ask for them.</p>

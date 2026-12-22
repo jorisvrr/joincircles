@@ -66,15 +66,16 @@ export function LiveProvider({
   useEffect(() => setMessages(unread.messages), [unread.messages]);
 
   /* Something new arrived: pages kept in memory are out of date, so the one on screen is fetched again,
-     once, a moment later. An open conversation keeps itself current and is left alone. */
+     once, a moment later. A message in the open conversation is already shown by the conversation
+     itself; one in another conversation updates the list beside it. */
   const here = useRef(path);
   useEffect(() => { here.current = path; }, [path]);
   const later = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const stale = useCallback(() => {
+  const stale = useCallback((conversation?: string) => {
+    const open = /^\/app\/messages\/([0-9a-f-]{36})/.exec(here.current)?.[1];
+    if (open && (!conversation || conversation === open)) return;
     clearTimeout(later.current);
-    later.current = setTimeout(() => {
-      if (!/^\/app\/messages\/[0-9a-f-]{36}/.test(here.current)) router.refresh();
-    }, 1200);
+    later.current = setTimeout(() => router.refresh(), 1200);
   }, [router]);
 
   useEffect(() => {
@@ -91,9 +92,10 @@ export function LiveProvider({
           stale();
         })
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
-          if ((payload.new as { sender: string }).sender === me) return;
+          const message = payload.new as { sender: string; conversation_id: string };
+          if (message.sender === me) return;
           setMessages(true);
-          stale();
+          stale(message.conversation_id);
         })
         .subscribe();
     })();
@@ -111,8 +113,18 @@ export function LiveProvider({
 
   useEffect(() => {
     // The worker caches nothing; it gives an offline screen and shows push notifications.
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/app/" }).catch(() => undefined);
-  }, []);
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/app/" }).catch(() => undefined);
+    /* A tapped notification opens its page here, in place, instead of reloading the app. */
+    const open = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: unknown } | null;
+      if (data?.type !== "circles:open" || typeof data.url !== "string" || !/^\/app\/[a-z0-9/_@.-]*$/i.test(data.url) || data.url.includes("..")) return;
+      event.ports[0]?.postMessage("ok");
+      router.push(data.url);
+    };
+    navigator.serviceWorker.addEventListener("message", open);
+    return () => navigator.serviceWorker.removeEventListener("message", open);
+  }, [router]);
 
   useEffect(() => {
     /* What arrived while the phone was asleep or offline never came through Realtime: ask again. */
