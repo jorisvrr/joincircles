@@ -97,9 +97,9 @@ Applications live in a separate `intake` schema that members cannot reach. An ap
 | Direct messages with requests, read state, photos, offline retry | **Operational**, closed. Not end-to-end encrypted |
 | Gatherings with a private address for confirmed guests, calendar file | **Operational**, closed |
 | Personal plans, notifications, push on the installed app | **Operational**, closed |
-| Verified badge and Affiliate role, managed from the review room | **Built and tested locally**, awaiting the founder; needs one SQL file in production first |
-| Desktop layouts: messages side by side, a right-hand column on Today and Network, two-column Account | **Built and tested locally**, awaiting the founder |
-| Brand mark (the Orbit) in the side bar and on Today | **Built**, awaiting the founder |
+| Verified badge and Affiliate role, managed from the review room | **Operational**, closed. Only the founder is verified; nobody is an Affiliate |
+| Desktop layouts: messages side by side, a right-hand column on Today and Network, two-column Account | **Operational**, closed |
+| Brand mark (the Orbit) in the side bar and on Today | **Operational** |
 | Concierge (human requests) | **Disabled**: code complete, shown as "Available soon" |
 | Stories, AI features | **Future**, deliberately postponed |
 
@@ -339,6 +339,10 @@ Local production build, fictional demo data, a 20 ms delay on every Supabase req
 The desktop transfer grew by 24 KB: the side-by-side inbox, the right-hand column and the layout code for them. On a wide screen the side bar's Notifications is loaded in the background like the tabs, which keeps it at 42 ms; without that it measured 355 ms. Gatherings, Plans and profiles load on hover or press instead. Not measured: any of this on a physical device, a real mobile network, or production.
 
 Automated tests on the final version: 29 unit tests, 35 database authorisation tests and 50 browser tests pass (2 more are skipped on purpose); the browser suite runs a full member journey in Chromium (desktop) and WebKit (iPhone size) with accessibility checks. One earlier run of the final suite failed in the new sign-out step, because the test left the search page before it had come to life; the test now waits for that, and the next full run passed. A width sweep rendered 18 screens at 16 widths from 320 to 1920 px in both browsers (576 renders): nothing wider than the screen, no page errors. The code live in production passed its whole browser suite against a database with this phase's SQL file applied.
+
+The same run on GitHub's own machines then failed once in that sign-out step on the iPhone size: the test typed a draft before the message box had come to life. The test now types again until the draft is kept; the next runs passed, locally (50 passed, 2 skipped) and on GitHub.
+
+In production (22 December 2026): after a backup, the phase's SQL file ran in one transaction; a check query found one verified member, the founder, no Affiliates and no loose rights. The code was then merged and deployed. The founder checked the new layouts and the seal on a Mac and on the installed iPhone app, and the new filters in the review room. Speed in production was not measured.
 
 ## 10. How it was built
 

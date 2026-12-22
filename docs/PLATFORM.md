@@ -70,6 +70,8 @@ Only the founder does this, and only after the backup shows **Last backup** in t
 
 ## Update: verification, Affiliates and the refinement (`claude/refine`)
 
+**Done on 22 December 2026** (check: 1, 1, 0, 0; merged as pull request #11). The steps stay here as a record and for the way back.
+
 The code needs one new SQL file, and the file must come first: the new code reads what it adds, while the code live today works with or without it. Nothing in it changes or removes existing records. It adds two founder-only tables and one table for Affiliate profiles, adds a `verified` column to the member directory, and marks the founder (and only the founder) as verified. Nobody becomes an Affiliate.
 
 1. **Backup.** The review room shows **Last backup** within the last day.

@@ -14,7 +14,7 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Encrypted copies of photos | Built, tested locally. Restoring from Vercel’s storage itself is untested |
 | City suggestions and country | Live, tried on an iPhone by the founder |
 | Member platform, invitations, review room sections | Live, closed: only the founder has an account, used on a Mac and as the installed iPhone app |
-| Verification and Affiliate role, desktop layouts (side-by-side messages, a right-hand column), speed work | Built and tested locally on `claude/refine`, awaiting the founder. Needs one SQL file in production before merging ([steps and how to go back](PLATFORM.md#update-verification-affiliates-and-the-refinement-clauderefine)); the code live now was tested against that file |
+| Verification and Affiliate role, desktop layouts (side-by-side messages, a right-hand column), speed work | Live, closed, since 22 December 2026: SQL file run and checked first, then merged. Checked by the founder on a Mac, the installed iPhone app and in the review room. Only the founder is verified; no Affiliates. [How to go back](PLATFORM.md#update-verification-affiliates-and-the-refinement-clauderefine) |
 | Concierge | Code complete, turned off. Members see “Available soon.” |
 | Stories, native app connection | Not started, on purpose |
 
