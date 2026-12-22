@@ -9,6 +9,8 @@ import { totp } from "./totp.mjs";
 import { capture, check, code, disaster, emails, everything, fixture, idOf, password, rescue, reset, room, secret } from "./shared";
 
 const vault = process.env.BACKUP_TEST_DIR!;
+/** The database backups; photo copies, if a member platform left photos behind, sit beside them in a folder. */
+const backups = () => readdirSync(vault).filter((name) => name.endsWith(".age"));
 test.beforeEach(async () => {
   await reset();
   rmSync(vault, { recursive: true, force: true });
@@ -240,7 +242,7 @@ test("the schedule deletes after 12 months, makes a backup and reports, once", a
   expect(fixture("select count(*) from intake.history")).toBe("0");
   expect(fixture(`select count(*) from intake.emails where application_id='${old}'`)).toBe("0");
   expect(fixture("select action||' '||detail from intake.audit")).toBe("applications.expired 1 application");
-  expect(readdirSync(vault)).toHaveLength(1);
+  expect(backups()).toHaveLength(1);
   const [weekly, ...more] = await sent("summary-");
   expect(more).toHaveLength(0);
   expect(weekly.to).toEqual(["founder@example.invalid"]);
@@ -251,7 +253,7 @@ test("the schedule deletes after 12 months, makes a backup and reports, once", a
 
   /* Nothing is due any more, so a next run only checks. */
   expect(await upkeep(request)).toBe(200);
-  expect(readdirSync(vault)).toHaveLength(1);
+  expect(backups()).toHaveLength(1);
   later();
   expect(await upkeep(request)).toBe(200);
   expect(fixture("select count(*) from intake.applications")).toBe("1");
@@ -268,7 +270,7 @@ test("a backup opens only with the private key and restores everything", async (
   fixture(`insert into intake.history(application_id,reviewer,previous,status,note) select id,'${idOf()}','Received','Approved','A note' from intake.applications`);
   fixture("insert into intake.audit(action) values('session.started'),('session.started')");
   expect(await upkeep(request)).toBe(200);
-  const file = join(vault, readdirSync(vault)[0]);
+  const file = join(vault, backups()[0]);
   const bytes = readFileSync(file);
   expect(bytes.subarray(0, 21).toString()).toBe("age-encryption.org/v1");
   expect(bytes.includes("river@")).toBe(false);
@@ -318,7 +320,7 @@ test("problems are reported once, without personal details", async ({ request })
   }
   fixture("update intake.tasks set tried_at=now()-interval '11 minutes' where task='backup'");
   expect(await upkeep(request)).toBe(200);
-  expect(readdirSync(vault)).toHaveLength(1);
+  expect(backups()).toHaveLength(1);
   expect(fixture("select attempts from intake.tasks where task='backup'")).toBe("0");
 
   /* Refused submissions are only counted; enough of them raise an alert. */
