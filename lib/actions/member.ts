@@ -2,6 +2,9 @@
 // Member actions. Each one runs as the signed-in member through their own Supabase client, so the
 // database's row-level security and functions decide what is allowed; these only shape input.
 import { changed, go } from "@/lib/server/fresh";
+import { refresh } from "next/cache";
+import { memberClient } from "@/lib/server/supabase";
+import { platform } from "@/lib/server/platform";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
@@ -41,6 +44,21 @@ async function as<T>(fn: (v: Viewer) => PromiseLike<{ data: T; error: { code?: s
   const { data, error } = await fn(v);
   return { v, data, error: friendly(error) };
 }
+
+/**
+ * For the small, frequent actions (reading, reacting, saving): the member's own token and nothing
+ * else. Row-level security and the database functions decide, exactly as for a full page, without
+ * loading the whole member first.
+ */
+async function quick() {
+  if (!platform()) return null;
+  const supabase = await memberClient();
+  // One small read of the member's own row (row-level security): a paused or ended membership,
+  // whose access token may live on for up to an hour, can change nothing here.
+  const { data } = await supabase.from("members").select("status").maybeSingle();
+  return data?.status === "active" ? supabase : null;
+}
+const unavailable = "This isn't available right now.";
 
 // Profile, privacy and settings ---------------------------------------------------------------------
 
@@ -82,7 +100,7 @@ export async function updatePrivacy(_: FormState, form: FormData): Promise<FormS
   if (!parsed.success) return { error: "Choose an audience for each part." };
   const { error } = await as((v) => v.supabase.from("profiles").update(parsed.data).eq("member_id", v.id));
   if (error) return { error };
-  changed();
+  refresh();
   return { ok: "Saved." };
 }
 
@@ -105,7 +123,7 @@ export async function saveAffiliate(_: FormState, form: FormData): Promise<FormS
     ? await v.supabase.from("affiliate_profiles").update(row).eq("member_id", v.id)
     : await v.supabase.from("affiliate_profiles").insert(row);
   if (error) return { error: friendly(error) };
-  changed();
+  refresh();
   return { ok: "Saved." };
 }
 
@@ -113,7 +131,7 @@ export async function updateSettings(_: FormState, form: FormData): Promise<Form
   const v = await requireMember();
   const error = await updateNotifications(v, form);
   if (error) return { error };
-  changed();
+  refresh();
   return { ok: "Saved." };
 }
 
@@ -185,13 +203,13 @@ export async function deletePost(id: string): Promise<Result> {
 /** Keeps a post for later. Only this member ever sees what they saved. */
 export async function savePost(post: string, keep: boolean): Promise<Result> {
   if (!uuid.safeParse(post).success) return;
-  const { error } = await as((v) =>
-    keep
-      ? v.supabase.from("saved_posts").upsert({ post_id: post }, { onConflict: "member_id,post_id", ignoreDuplicates: true })
-      : v.supabase.from("saved_posts").delete().eq("post_id", post).eq("member_id", v.id),
-  );
-  if (error) return { error };
-  changed();
+  const supabase = await quick();
+  if (!supabase) return { error: unavailable };
+  // Only one's own saves are visible or deletable (row-level security), so no member id is needed.
+  const { error } = keep
+    ? await supabase.from("saved_posts").upsert({ post_id: post }, { onConflict: "member_id,post_id", ignoreDuplicates: true })
+    : await supabase.from("saved_posts").delete().eq("post_id", post);
+  if (error) return { error: friendly(error) };
 }
 
 export async function addComment(_: FormState, form: FormData): Promise<FormState> {
@@ -208,7 +226,7 @@ export async function addComment(_: FormState, form: FormData): Promise<FormStat
     parent ? v.supabase.from("comments").select("author").eq("id", parent).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   push(p?.author, c?.author, ...(await mentionedMembers(v, body)));
-  changed();
+  refresh();
   return { ok: "Replied." };
 }
 
@@ -216,28 +234,27 @@ export async function editComment(id: string, body: string): Promise<Result> {
   if (!uuid.safeParse(id).success || !body.trim() || body.length > 1000) return { error: "Write a reply of up to 1,000 characters." };
   const { error } = await as((v) => v.supabase.from("comments").update({ body: body.trim() }).eq("id", id).eq("author", v.id));
   if (error) return { error };
-  changed();
+  refresh();
 }
 
 export async function deleteComment(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return;
   const { error } = await as((v) => v.supabase.from("comments").delete().eq("id", id));
   if (error) return { error };
-  changed();
+  refresh();
 }
 
 export async function react(post: string, emoji: string | null): Promise<Result> {
   if (!uuid.safeParse(post).success) return;
-  const v = await requireMember();
-  if (emoji === null) {
-    await v.supabase.from("post_reactions").delete().eq("post_id", post).eq("member_id", v.id);
-  } else {
-    if (!(reactions as readonly string[]).includes(emoji)) return;
-    await v.supabase.from("post_reactions").delete().eq("post_id", post).eq("member_id", v.id);
-    const { error } = await v.supabase.from("post_reactions").insert({ post_id: post, emoji });
-    if (error) return { error: friendly(error) };
-  }
-  changed();
+  if (emoji !== null && !(reactions as readonly string[]).includes(emoji)) return;
+  const supabase = await quick();
+  if (!supabase) return { error: unavailable };
+  // The button already shows the change; the server only has to keep it. Own rows only, by policy.
+  const { error: gone } = await supabase.from("post_reactions").delete().eq("post_id", post);
+  if (gone) return { error: friendly(gone) };
+  if (emoji === null) return;
+  const { error } = await supabase.from("post_reactions").insert({ post_id: post, emoji });
+  if (error) return { error: friendly(error) };
 }
 
 // Connections, blocks, reports --------------------------------------------------------------------
@@ -370,8 +387,8 @@ export async function deleteMessage(message: string): Promise<Result> {
 
 export async function markRead(conversation: string): Promise<void> {
   if (!uuid.safeParse(conversation).success) return;
-  const v = await requireMember();
-  await v.supabase.rpc("mark_read", { conversation });
+  // mark_read only ever touches the caller's own, active membership of the conversation.
+  await (await quick())?.rpc("mark_read", { conversation });
 }
 
 export async function setConversation(conversation: string, change: { muted?: boolean; archived?: boolean }): Promise<Result> {
@@ -380,7 +397,7 @@ export async function setConversation(conversation: string, change: { muted?: bo
     v.supabase.from("conversation_members").update(change).eq("conversation_id", conversation).eq("member_id", v.id),
   );
   if (error) return { error };
-  changed();
+  refresh();
 }
 
 // Gatherings ----------------------------------------------------------------------------------------
@@ -636,7 +653,7 @@ export async function deletePlan(id: string): Promise<Result> {
 export async function readAllNotifications(): Promise<Result> {
   const { error } = await as((v) => v.supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null));
   if (error) return { error };
-  changed();
+  refresh();
 }
 
 export async function openNotification(id: string, link: string) {
@@ -650,7 +667,7 @@ export async function deleteNotification(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return;
   const { error } = await as((v) => v.supabase.from("notifications").delete().eq("id", id));
   if (error) return { error };
-  changed();
+  refresh();
 }
 
 /** Only the browsers' own push services: the server must never be asked to POST anywhere else. */
@@ -669,7 +686,7 @@ export async function savePush(input: unknown): Promise<Result> {
     .insert({ endpoint: parsed.data.endpoint, p256dh: parsed.data.keys.p256dh, auth: parsed.data.keys.auth });
   if (error) return { error: friendly(error) };
   await v.supabase.from("member_settings").update({ push: true }).eq("member_id", v.id);
-  changed();
+  refresh();
 }
 
 export async function stopPush(endpoint: string | null): Promise<Result> {
@@ -677,7 +694,7 @@ export async function stopPush(endpoint: string | null): Promise<Result> {
   if (endpoint) await v.supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
   else await v.supabase.from("push_subscriptions").delete().eq("member_id", v.id);
   await v.supabase.from("member_settings").update({ push: false }).eq("member_id", v.id);
-  changed();
+  refresh();
 }
 
 // Feedback -----------------------------------------------------------------------------------------

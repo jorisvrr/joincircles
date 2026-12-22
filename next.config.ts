@@ -14,8 +14,8 @@ const config: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "64kb" },
     /* Pages a member has just seen open again at once from memory, and are fetched again after 30 s.
-       Anything they change, and new activity arriving live, refreshes them straight away. */
-    staleTimes: { dynamic: 30, static: 180 },
+       Full prefetches (the main tabs) follow the same 30 s, so no tab shows an old inbox. */
+    staleTimes: { dynamic: 30, static: 30 },
   },
   async headers() {
     return [

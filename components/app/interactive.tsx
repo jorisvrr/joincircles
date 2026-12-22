@@ -213,9 +213,17 @@ export function Composer({ me, name, avatar, gathering, open: start }: { me: str
   );
 }
 
+/*
+ * What the member chose in this tab, so a page shown again from the router's memory shows it too.
+ * In memory only: a reload or signing out forgets it.
+ */
+const savedHere = new Map<string, boolean>();
+const reactedHere = new Map<string, string | null>();
+
 /** Keeps a post for later. Nobody else can see what a member saved. */
 export function SaveButton({ post, saved }: { post: string; saved: boolean }) {
-  const [kept, setKept] = useState(saved);
+  const [kept, setKeptState] = useState(() => savedHere.get(post) ?? saved);
+  const setKept = (value: boolean) => { savedHere.set(post, value); setKeptState(value); };
   const [, start] = useTransition();
   return (
     <button
@@ -241,7 +249,8 @@ export function SaveButton({ post, saved }: { post: string; saved: boolean }) {
  * choices say so once, where they are made.
  */
 export function Reactions({ post, mine }: { post: string; mine: string | null }) {
-  const [current, setCurrent] = useState(mine);
+  const [current, setCurrentState] = useState(() => (reactedHere.has(post) ? reactedHere.get(post)! : mine));
+  const setCurrent = (value: string | null) => { reactedHere.set(post, value); setCurrentState(value); };
   const [open, setOpen] = useState(false);
   const [, start] = useTransition();
   const box = useRef<HTMLDivElement>(null);
