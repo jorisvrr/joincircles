@@ -77,12 +77,14 @@ ${await identityToRecipient(secret)}`);
 async function identity() {
   const secret = await ask("Paste the private key (it stays hidden), then press Enter: ", "BACKUP_PRIVATE_KEY");
   const decrypter = new Decrypter();
+  let recipient;
   try {
     decrypter.addIdentity(secret);
+    recipient = await identityToRecipient(secret);
   } catch {
     stop("That isn't a private key. It starts with AGE-SECRET-KEY-1.");
   }
-  return decrypter;
+  return { decrypter, recipient };
 }
 
 /**
@@ -90,7 +92,7 @@ async function identity() {
  * them), back into a Supabase project's Storage. Files that are already there are replaced by the copy.
  */
 async function photos(folder) {
-  const decrypter = await identity();
+  const { decrypter } = await identity();
   let names;
   let read;
   if (folder) {
@@ -137,12 +139,18 @@ async function photos(folder) {
 async function open(file) {
   if (!file) stop("Name the backup file, for example: npm run backup check ~/Downloads/backup.age");
   const sealed = readFileSync(file);
-  const decrypter = await identity();
+  if (!sealed.subarray(0, 22).equals(Buffer.from("age-encryption.org/v1\n")))
+    stop("This isn't a backup file, or the download didn't finish. Download it again.");
+  const { decrypter, recipient } = await identity();
   let text;
   try {
     text = gunzipSync(await decrypter.decrypt(sealed)).toString("utf8");
   } catch {
-    stop("This key doesn't open this file, or the file is damaged.");
+    /* The public key isn't secret: comparing it with BACKUP_KEY in Vercel shows which half is wrong. */
+    stop(`This key doesn't open this file. Your private key belongs to this public key:
+  ${recipient}
+If BACKUP_KEY in Vercel is different, backups are being made for another key: put this one in Vercel.
+If it's the same, this file was made before BACKUP_KEY was last changed: try a newer one.`);
   }
   const [head, ...lines] = text.split("\n");
   const { format, created, counts } = JSON.parse(head);
