@@ -212,7 +212,7 @@ sequenceDiagram
   Note over DB: idempotent on (sender, client_id),<br/>so a retry never duplicates
   DB-->>A: stored (or error: "Not sent." with Retry)
   DB-->>RT: insert event, filtered by RLS
-  RT-->>B: new message appears; unread dot on the tab
+  RT-->>B: new message appears, unread dot on the tab
 ```
 
 ### Notifications
@@ -352,7 +352,7 @@ Automated tests on the final version: 29 unit tests, 35 database authorisation t
 
 The same run on GitHub's own machines then failed once in that sign-out step on the iPhone size: the test typed a draft before the message box had come to life. The test now types again until the draft is kept; the next runs passed, locally (50 passed, 2 skipped) and on GitHub.
 
-**Invitation links phase** (22 December 2026, local only): 29 unit tests, 43 database tests (8 new, including two simultaneous redemptions of one link on separate connections) and 50 browser tests pass, with 2 skipped on purpose. The browser journey now invites by email, by a copied link for an applicant, and by an open link for someone who never applied, and checks that the new member is a plain member. Two failures were found on the way and fixed: the Invitations page scrolled sideways by 118 px on a phone (a grid column grew to the width of its filter tabs), and a test reused a name across the two browsers' runs. Three later runs failed with timeouts while the laptop was asleep on battery; they are not counted. Nothing of this phase has been measured on a real device or in production yet.
+**Invitation links phase** (22 December 2026, local only): 29 unit tests, 43 database tests (8 new, including two simultaneous redemptions of one link on separate connections) and 50 browser tests pass, with 2 skipped on purpose. The browser journey now invites by email, by a copied link for an applicant, and by an open link for someone who never applied, and checks that the new member is a plain member. Two failures were found on the way and fixed: the Invitations page scrolled sideways by 118 px on a phone (a grid column grew to the width of its filter tabs), and a test reused a name across the two browsers' runs. Three later runs failed with timeouts while the laptop was asleep on battery; they are not counted. The code live in production passed its whole browser suite against a database with this phase's SQL file applied, so a rollback of the code needs no database change. Nothing of this phase has been measured on a real device or in production yet.
 
 In production (22 December 2026): after a backup, the phase's SQL file ran in one transaction; a check query found one verified member, the founder, no Affiliates and no loose rights. The code was then merged and deployed. The founder checked the new layouts and the seal on a Mac and on the installed iPhone app, and the new filters in the review room. Speed in production was not measured.
 

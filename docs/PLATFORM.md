@@ -128,7 +128,7 @@ The list shows each link's status (Pending, Redeemed, Expired, Revoked), who it 
 | What happened | Do this |
 |---|---|
 | A link went to the wrong person | Withdraw it, or suspend the membership it became. Each step is recorded |
-| The new version misbehaves | Vercel → Deployments → the previous production deployment → **Instant Rollback**. Leave the database as it is |
+| The new version misbehaves | Vercel → Deployments → the previous production deployment → **Instant Rollback**. Leave the database as it is: the previous version works with it (its whole browser suite passed against a database with this file applied) |
 | The feature must leave the database entirely | After the Instant Rollback, download a backup and run [the undo script](../supabase/rollback/202612220002_invitations_down.sql). Members who joined by a link stay members; only the links and codes go |
 
 ## Going back
