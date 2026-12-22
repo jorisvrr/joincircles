@@ -73,11 +73,14 @@ export function access(
       greeting(person.fullName),
       paragraph(
         person.early
-          ? "You’re among the first members we’re inviting into Circles. Use the code below the first time you enter. It works once and is meant only for you."
+          ? "You’re among the first members we’re inviting into Circles, and for the coming weeks we’re shaping it together with you. Setting up takes about five minutes. Use the code below the first time you enter. It works once and is meant only for you."
           : "Circles is open, and your place is ready. Use the code below the first time you enter. It works once and is meant only for you.",
       ),
       facts([["Access code", person.code], ["Valid until", person.until]]),
       action("Enter Circles", person.link),
+      ...(person.early
+        ? [paragraph("Circles works best on your phone: open the link there, then add it to your Home Screen (in Safari: Share, Add to Home Screen). What you notice, good or bad, you can tell us in Circles under Account, Give feedback.")]
+        : []),
     ],
     note: { text: "We’ll never ask you for this code. If you didn’t expect this email, reply and let us know." },
   });
