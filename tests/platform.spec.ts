@@ -684,8 +684,13 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       // Remembered once the page has come to life, so wait for that before leaving.
       await expect.poll(kept).toContainEqual(expect.stringMatching(/^circles\.searches\./));
       await b.goto("/app/messages/" + conversation);
-      await b.getByPlaceholder("Message").fill("Fabricated unsent draft.");
-      await expect.poll(kept).toEqual(expect.arrayContaining([expect.stringMatching(/^circles\.searches\./), expect.stringMatching(/^circles\.draft\.message\./)]));
+      // Typing before the page has come to life isn't seen by it yet, so type again until it is kept.
+      await expect(async () => {
+        await b.getByPlaceholder("Message").fill("");
+        await b.getByPlaceholder("Message").fill("Fabricated unsent draft.");
+        expect(await kept()).toContainEqual(expect.stringMatching(/^circles\.draft\.message\./));
+      }).toPass({ timeout: 15_000 });
+      expect(await kept()).toContainEqual(expect.stringMatching(/^circles\.searches\./));
       await b.goto("/app/account");
       await b.getByRole("button", { name: "Sign out", exact: true }).click();
       await expect(b.getByText("You're signed out.")).toBeVisible();
