@@ -37,8 +37,9 @@ export default async function Account() {
   const p = v.profile;
   const avatar = await signed(v, "avatars", [p.avatar_path]);
   return (
-    <div className="page">
+    <div className="page account-home">
       <Head title="Account" />
+      <div className="account-id">
       <CardStage label="Your Circles membership card">
         <MemberCard name={p.full_name} city={p.city} number={v.member.number} founder={v.member.designation === "founder"} since={v.member.joined_at} />
       </CardStage>
@@ -54,6 +55,8 @@ export default async function Account() {
           </Link>
         </li>
       </ul>
+      </div>
+      <div className="account-rows">
       <Group
         title="Circles"
         rows={[
@@ -95,6 +98,7 @@ export default async function Account() {
       <p className="list-foot">
         Signed in as {v.email}. <Link className="link" href="/app/rules">House rules</Link> · <Link className="link" href="/app/privacy">How Circles uses your information</Link>
       </p>
+      </div>
     </div>
   );
 }

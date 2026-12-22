@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ContextColumn } from "@/components/app/context-column";
 import type { Metadata } from "next";
 import { Empty, PostCard } from "@/components/app/blocks";
 import { Composer } from "@/components/app/interactive";
@@ -28,7 +29,8 @@ export default async function Network({ searchParams }: { searchParams: Promise<
     return "/app/network" + (query && "?" + query);
   };
   return (
-    <div className="page">
+    <div className="page with-context">
+      <div className="primary">
       <NetworkHead v={v} view="activity" />
       {params.blocked && <p className="notice success" style={{ marginBottom: 16 }}>Blocked. You won't see each other anywhere in Circles.</p>}
       {v.settings.feed ? (
@@ -57,6 +59,8 @@ export default async function Network({ searchParams }: { searchParams: Promise<
       ) : (
         <Empty icon="network" title="Resting for a moment">Posts are switched off just now. Everything shared so far is safe.</Empty>
       )}
+      </div>
+      <ContextColumn />
     </div>
   );
 }

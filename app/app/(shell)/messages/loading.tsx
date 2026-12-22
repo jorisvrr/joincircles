@@ -1,5 +1,6 @@
-import { ListSkeleton } from "@/components/app/skeletons";
+import { ChooseOne } from "@/components/app/inbox";
 
+/* The list is already on screen (it belongs to the layout); only the right-hand side waits. */
 export default function Loading() {
-  return <ListSkeleton title={130} actions={1} search />;
+  return <ChooseOne />;
 }

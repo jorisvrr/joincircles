@@ -136,7 +136,9 @@
     overflow-y: auto;
     scrollbar-width: none;
   }
-  .sidebar .wordmark { display: block; font: 400 25px/1 var(--serif); padding: 4px 12px 20px; letter-spacing: -0.01em; }
+  /* The Orbit alone, centred on the icon column below it (12 px padding + half a 24 px icon). */
+  .sidebar .brand-row { display: flex; align-items: center; gap: 4px; margin: 0 0 14px; }
+  .sidebar .brand-row .beta { margin: 0; vertical-align: 0; }
   .sidebar a.nav {
     position: relative;
     display: flex;
@@ -811,4 +813,90 @@ a.chip { display: inline-flex; align-items: center; min-height: 38px; padding: 0
 }
 @media (prefers-reduced-transparency: reduce) {
   .tabbar, details.menu .sheet { background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* Messages: list and conversation. One at a time on a phone, side by side from 960 px. */
+@media (max-width: 959.98px) {
+  .split[data-open="list"] > .thread-pane,
+  .split[data-open="thread"] > .inbox-pane,
+  .pane-empty { display: none; }
+}
+.inbox-pane a.row[aria-current="page"] { background: var(--fill); }
+@media (min-width: 960px) {
+  .split { display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: calc(100dvh - 84px); }
+  .split > .inbox-pane {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100dvh;
+    margin-top: -20px;
+    padding: 20px 0 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-right: 0.5px solid var(--sep);
+  }
+  .split .inbox-pane .page { width: 100%; padding: 0 12px 0 0; }
+  .split .inbox-pane .list.flat { margin: 0 -4px; }
+  .split .inbox-pane .list.flat .row { border-radius: 12px; padding-inline: 10px; }
+  .split .thread-pane .page { width: min(100%, 720px); margin: 0; padding: 0 0 0 24px; }
+  .split .thread-pane .bar .back { visibility: hidden; }
+  .pane-empty { display: grid; place-items: center; min-height: 60dvh; color: var(--label-2); font-size: 15px; }
+}
+
+/* A right-hand column only where the screen has room and the page has something to put there. */
+.context-column { display: none; }
+@media (min-width: 1200px) {
+  .shell main > .page.with-context { width: 100%; max-width: 980px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 40px; align-items: start; }
+  .with-context > .today-head { grid-column: 1 / -1; }
+  .with-context > .context > .section:first-child { margin-top: 0; }
+  .with-context > .context .section h2 { font-size: 17px; }
+  .context-column { display: grid; gap: 28px; position: sticky; top: 20px; padding-top: 4px; }
+  .context-column h2 { font-size: 17px; }
+  .context-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; }
+  .context-list a { display: grid; gap: 2px; padding: 10px 12px; margin: 0 -12px; border-radius: 12px; font-size: 14px; color: var(--label-2); }
+  .context-list a b { color: var(--label); font-weight: 600; font-size: 15px; }
+  .context-list a.person { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .context-list a.person > span { display: grid; min-width: 0; }
+  .context-list a.person > span > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 1200px) and (hover: hover) and (pointer: fine) { .context-list a:hover { background: var(--fill); } }
+
+/* Account on a wide screen: the card stays beside the settings instead of above them. */
+@media (min-width: 1100px) {
+  .shell main > .page.account-home { width: 100%; max-width: 920px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 40px; align-items: start; }
+  .account-home > .head, .account-home > header { grid-column: 1 / -1; }
+  .account-home > .account-id { position: sticky; top: 20px; }
+  .account-home > .account-rows > .section:first-child { margin-top: 0; }
+}
+
+/* The Circles mark: back to Today from anywhere. A quiet circle on hover, a small give on press. */
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--label);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background 160ms ease, transform var(--press) var(--ease);
+}
+.brand-mark .orbit { width: 34px; height: 34px; }
+.brand-mark:active { transform: scale(0.92); background: var(--fill-2); }
+.brand-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .brand-mark:hover { background: var(--fill-2); } }
+/* On a phone or tablet there is no side bar: the mark sits above the greeting on Today, as small. */
+.today-brand { display: flex; align-items: center; margin: -6px 0 2px -11px; }
+.today-brand .brand-mark { width: 44px; height: 44px; }
+.today-brand .brand-mark .orbit { width: 28px; height: 28px; }
+@media (min-width: 960px) { .today-brand { display: none; } }
+/* Once the page no longer reaches the screen's edges (640 px), rows that scroll sideways keep to their column. */
+@media (min-width: 640px) {
+  .happening, .waiting, .faces { margin-inline: 0; padding-inline: 0; }
+}
+@media (min-width: 1200px) {
+  .with-context > .context .faces { mask-image: linear-gradient(to right, #000 85%, transparent); }
+  /* The side column is narrow: the name comes first, so only the seal stays; the role word shows everywhere else. */
+  .with-context > .context .marks .mark:has(.role), .context-column .marks .mark:has(.role) { display: none; }
 }

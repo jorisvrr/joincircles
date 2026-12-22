@@ -66,7 +66,10 @@ export default async function Today() {
   const askers = (asked ?? []).flatMap((r) => who.get(r.requester) ?? []);
   const others = waiting.filter(([, , href, kind]) => kind !== "connect");
   return (
-    <div className="page">
+    <div className="page with-context">
+      <div className="today-brand">
+        <Link className="brand-mark" href="/app/today" aria-label="Circles, Today"><Orbit /></Link>
+      </div>
       <header className="today-head">
         <div className="titles">
           <h1>{greeting(now)}, {first}</h1>
@@ -82,6 +85,7 @@ export default async function Today() {
           </Link>
         </div>
       </header>
+      <div className="primary">
 
       {mine && !mine.welcomed_at && (
         <section className="first" aria-labelledby="welcome">
@@ -201,6 +205,9 @@ export default async function Today() {
         </section>
       )}
 
+      </div>
+      {/* Beside the day's news on a wide screen, below it on a phone, in the same order. */}
+      <aside className="context" aria-label="More for you">
       {introductions.length > 0 && (
         <section className="section" aria-labelledby="ideas">
           <div className="section-head">
@@ -287,6 +294,7 @@ export default async function Today() {
           <Link className="link" href="/app/account/profile">{profile.next}</Link>
         </section>
       )}
+      </aside>
     </div>
   );
 }
