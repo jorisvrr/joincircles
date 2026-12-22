@@ -19,7 +19,7 @@ These sections appear once the [platform](PLATFORM.md) is open.
 | Section | What you do there |
 | --- | --- |
 | Members | Find someone, see their status and history, put them in a group, mark a test account, give a role, suspend, revoke or restore |
-| Invitations | Who was invited, who opened it, who stopped halfway. Send a new code, cancel one, or invite someone directly |
+| Invitations | Every invitation link and its status (Pending, Redeemed, Expired, Revoked), and who is still setting up. Make a link for approved applicants or for anyone, withdraw one, make a new one or email it again |
 | Community | Reports, gatherings and announcements. Reported content can be taken down |
 | Concierge | Rests until you turn Concierge on |
 | Feedback | What members tell you. Give it a status, a priority and a private note |
@@ -28,7 +28,9 @@ These sections appear once the [platform](PLATFORM.md) is open.
 | Security | Checks, backup, emails that didn’t arrive, errors, sign-ins and the log |
 
 - **Inviting from an application:** open it, choose Approved and then what should happen: access later, invite now, or no email. For someone approved earlier, use **Invitation** on the same page.
-- **A code didn’t arrive or has run out:** send a new one. The old one stops working at once.
+- **Inviting someone on Instagram:** Invitations → Invite someone directly. Leave everything empty and **Email the invitation** unticked, press **Create & copy link**, and paste it into the message. Whoever confirms an email address with it first becomes the member. Add their address if only they should be able to accept it.
+- **A link didn’t arrive, ran out or went to the wrong place:** **New link** (or **Email again**) makes a fresh one, and the old one stops working at once. **Withdraw** ends it without a new one.
+- **Someone invited with a code, before links existed:** their code still works at `/app/join`; send a new one from Invitations if it ran out.
 - **Suspend** for a pause, **revoke** to end a membership. Both work immediately. A revoked account is erased after 90 days; until then you can restore it.
 - **Test accounts** are left out of the figures. Mark your own second account as one.
 - **You can’t read conversations.** When a member reports a message, the report holds a copy of that message only.

@@ -7,7 +7,9 @@ Every email is one letter: a black plate with the turning Orbit, then text set l
 | Confirmation, “Thank you, …” | Applicant | After an application is stored |
 | Acceptance, “You’re in.” | Applicant | After an approval is saved |
 | New application, alert, weekly summary | Founder | By the website |
-| Access, “Come in.” | Someone invited | With their code, when you invite them. During the beta it says they are among the first |
+| Invitation, “You’re invited.” | Someone invited | When you make an invitation link with **Email the invitation** ticked, or press **Email again**. Holds their personal link and when it ends. During the beta it says they are among the first |
+| Code, “123456 is your Circles code” | Whoever accepts a link | When they confirm their email address. Works for 15 minutes |
+| Access, “Come in.” | Someone invited before links existed | With a code from the review room, for accounts made that way |
 | Welcome | Member | Once, when their profile is finished |
 | New password, password changed | Member | When they ask for it, and after it changed |
 | Announcement | Members who want them | When you tick **Also by email** |

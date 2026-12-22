@@ -61,6 +61,8 @@ Three ways in, each with its own trust boundary:
 ```mermaid
 erDiagram
   APPLICATIONS ||--o| MEMBERS : "becomes, once, by a deliberate step"
+  INVITATIONS |o--o| MEMBERS : "redeemed by at most one"
+  APPLICATIONS ||--o{ INVITATIONS : "may be invited by link"
   MEMBERS ||--|| PROFILES : has
   MEMBERS ||--|| MEMBER_SETTINGS : has
   MEMBERS ||--o| VERIFICATIONS : "may be verified"
@@ -100,6 +102,7 @@ Applications live in a separate `intake` schema that members cannot reach. An ap
 | Verified badge and Affiliate role, managed from the review room | **Operational**, closed. Only the founder is verified; nobody is an Affiliate |
 | Desktop layouts: messages side by side, a right-hand column on Today and Network, two-column Account | **Operational**, closed |
 | Brand mark (the Orbit) in the side bar and on Today | **Operational** |
+| Single-use invitation links: emailed, or copied to send on Instagram; the recipient confirms an email address and is an active member without further steps | **Built and tested locally**, awaiting the founder's review; not yet in production |
 | Concierge (human requests) | **Disabled**: code complete, shown as "Available soon" |
 | Stories, AI features | **Future**, deliberately postponed |
 
@@ -122,7 +125,7 @@ Known limits that come with free tiers, documented in [Deployment](DEPLOYMENT.md
 - **Least privilege per path.** The website's database login cannot read the staff allowlist, update applications directly or read message text. The backup login can only select.
 - **Row-level security on every table**, enforced by a test that fails when a table lacks it or is missing from the backup.
 - **Staff access** needs a confirmed Supabase identity, a one-time code (aal2) and a database-side role check, and is written to an audit log. The review room's address is not a secret relied on: every request is authorised as if it were public.
-- **Invitation codes** are stored as keyed hashes, expire, work once and lock after five wrong tries.
+- **Invitation links** carry 256 random bits and are stored only as keyed hashes. They expire, are redeemed by exactly one account (a row lock inside one transaction), can be withdrawn, and are not used up by merely opening them. The email confirmation code behind them works for 15 minutes and five tries. The older invitation codes follow the same rules.
 - **Applicant data** never appears in logs, alerts or emails beyond a first name. Logs name a failed task, never the error text.
 - **Strict HTTP headers**: Content-Security-Policy, HSTS, no framing, no referrer; only public pages are indexable.
 - **Sign-out** is a same-origin form post that ends the Supabase session and sends `Clear-Site-Data: "cache"`, so cached photos of one account don't survive into the next.
@@ -170,10 +173,11 @@ flowchart TD
   B --> C[Confirmation email + founder alert]
   C --> D{Founder reviews}
   D -->|Declined / Waitlisted| E[Status only, no access]
-  D -->|Approved| F[Separate step: create account from the application]
-  F --> G[Single-use invitation code by email]
-  G --> H[Chooses a password, completes profile]
-  H --> I[Active member]
+  D -->|Approved| F[Separate step: a single-use invitation link]
+  X[Someone the founder meets] --> F
+  F --> G[Emailed by Circles, or sent by the founder on Instagram]
+  G --> H[Opens it: confirms an email address with a code, chooses a password]
+  H --> I[Member at once: profile, membership card, platform]
 ```
 
 ### Authentication
@@ -299,6 +303,12 @@ flowchart LR
 - *Later:* signing out now also forgets what the browser kept for the member, recent searches and unsent drafts, and a browser test checks that nothing named after Circles remains in the browser's storage afterwards.
 - *Lesson:* sign-out is a data-lifecycle event, not only a cookie change.
 
+**Invitation links that survive previews, races and forwarding**
+- *Problem:* the founder wanted to paste a link into an Instagram message and have the recipient become a member with no further steps. But Instagram, WhatsApp and mail scanners open links on their own to make previews, a link can be forwarded, and two people could tap it at the same moment.
+- *Solution:* opening a link only reads. It is used up when someone confirms an email address with a six-digit code and creates the account, all in one database transaction that first locks the invitation row. A second attempt waits for that lock and then finds the link used; an invitation records one member, and a member can come from only one invitation. Only a keyed hash of each link is stored. A link made for an approved applicant shows only a masked address and accepts only that inbox; a link without an address goes to the first person who confirms one. If anything fails after the sign-in account is created, that account is deleted again, so a failed attempt leaves nothing behind.
+- *Evidence:* a database test runs two redemptions of one link on two separate connections at once: exactly one succeeds. Other tests check that opening changes nothing, that wrong codes lock after five tries, that a withdrawn, expired or replaced link fails, and that the new member is never staff, Founder, Affiliate or verified.
+- *Lesson:* in a link-based flow, "visited" and "accepted" must be different events.
+
 **An intermittent test failure (open)**
 - *Problem:* in one full run, the message-request step of the end-to-end journey failed once and did not recur in four further runs.
 - *Status:* not reproduced since, including every full run on 22 December; the cause is unknown and it stays recorded in [Readiness](READINESS.md) rather than hidden. The step now leaves evidence if it fails again: what each browser showed, the rate-limit counters, both members' message settings and the conversation's rows, all fabricated test data.
@@ -342,6 +352,8 @@ Automated tests on the final version: 29 unit tests, 35 database authorisation t
 
 The same run on GitHub's own machines then failed once in that sign-out step on the iPhone size: the test typed a draft before the message box had come to life. The test now types again until the draft is kept; the next runs passed, locally (50 passed, 2 skipped) and on GitHub.
 
+**Invitation links phase** (22 December 2026, local only): 29 unit tests, 43 database tests (8 new, including two simultaneous redemptions of one link on separate connections) and 50 browser tests pass, with 2 skipped on purpose. The browser journey now invites by email, by a copied link for an applicant, and by an open link for someone who never applied, and checks that the new member is a plain member. Two failures were found on the way and fixed: the Invitations page scrolled sideways by 118 px on a phone (a grid column grew to the width of its filter tabs), and a test reused a name across the two browsers' runs. Three later runs failed with timeouts while the laptop was asleep on battery; they are not counted. Nothing of this phase has been measured on a real device or in production yet.
+
 In production (22 December 2026): after a backup, the phase's SQL file ran in one transaction; a check query found one verified member, the founder, no Affiliates and no loose rights. The code was then merged and deployed. The founder checked the new layouts and the seal on a Mac and on the installed iPhone app, and the new filters in the review room. Speed in production was not measured.
 
 ## 10. How it was built
@@ -364,7 +376,7 @@ In production (22 December 2026): after a backup, the phase's SQL file ran in on
 
 **CV bullets.**
 - Founded and launched Circles, a private membership network with a live application process (Next.js 16, TypeScript, Supabase, Vercel).
-- Designed a privacy model with per-section profile audiences and PostgreSQL row-level security, verified by 35 automated database authorisation tests and 50 browser tests.
+- Designed a privacy model with per-section profile audiences and PostgreSQL row-level security, verified by 43 automated database authorisation tests and 50 browser tests.
 - Implemented role-based access control separating staff roles, displayed roles and verification, with founder-only audited database functions.
 - Directed AI coding agents through written briefs with explicit security constraints and approval gates; reviewed and released every change.
 - Ran production on free tiers (€0 monthly hosting), with encrypted backups, monitoring every 15 minutes and transactional email.
@@ -379,8 +391,9 @@ In production (22 December 2026): after a backup, the phase's SQL file ran in on
 6. **How are backups protected?** They are encrypted with age to a public key. The private key lives offline, so access to the hosting account alone cannot open a backup.
 7. **Why is the verified badge separate from roles?** A badge is presentation; a role is permission. Keeping them apart means granting one can never grant the other, and tests prove it.
 8. **What did you measure, and what changed?** Navigation time and the request mix. Photo URLs that changed on every render caused 155 signing requests in one session; stable URLs, a router cache and prefetching took returning to a tab from about 0.38 s to about 0.05 s. Later, clearing the whole cache after every tap cost 21–22 requests per reaction; targeted refreshes brought that to 2–3. And once, the slow number was the test tool itself.
-9. **What isn't finished?** Messages aren't end-to-end encrypted; an independent security test, a paid hosting plan for commercial use, and a real-device test round are prerequisites before outside testers.
-10. **What would you do differently?** Define the presentation-versus-permission split and the performance budget at the start, rather than adding them in a later phase.
+9. **How do you make a link that works exactly once?** Store only a keyed hash of a long random token, keep opening the link free of side effects, and redeem it in one transaction that locks the invitation row, so a second attempt waits and then finds it used. A test runs two redemptions at the same moment on two connections and expects exactly one to win.
+10. **What isn't finished?** Messages aren't end-to-end encrypted; an independent security test, a paid hosting plan for commercial use, and a real-device test round are prerequisites before outside testers.
+11. **What would you do differently?** Define the presentation-versus-permission split and the performance budget at the start, rather than adding them in a later phase.
 
 ## 14. Competencies shown
 

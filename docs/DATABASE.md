@@ -9,6 +9,8 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 | `202612180001_platform.sql` | The member platform: tables, row-level security, grants, member functions and Realtime |
 | `202612180002_admin.sql` | Staff functions in the `admin` schema, access codes, the founder bootstrap, and the photo buckets and their policies |
 | `202612210001_beta.sql` | Settings staff can change, resumable onboarding, searching and introductions, announcements, feedback, activity, email records, sign-in and error records, figures, a member’s own export, retention, and backup access |
+| `202612220001_marks.sql` | Verification, Affiliate roles and Affiliate profiles, set only by the founder |
+| `202612220002_invitations.sql` | Single-use invitation links and their confirmation codes, with the functions that make, end and redeem them |
 
 ## Schemas
 
@@ -58,6 +60,7 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 - **Staff can't read conversations.** `circles_web` has no grant on `messages`. A report copies the text of a message the reporter could read, at the time they report it.
 - **Settings.** `private.settings` holds the switches from [the platform guide](PLATFORM.md#switches). `private.require_feature` stops an action when its part is off, and `private.open_for` closes everything for members under maintenance. Staff can always get in.
 - **Access codes.** `admin.access_codes` holds a keyed hash, never a code. One open code per member, for a limited number of days, single use, locked after five wrong tries.
+- **Invitation links.** `admin.invitations` holds a keyed hash of each link, never the link. A partial unique index allows one open link per email address and per application, and `redeemed_by` is unique, so a link becomes at most one member. Opening a link (`invitation_view`) only reads. `invitation_verify` locks the row (`for update`), checks the six-digit code from `admin.invitation_claims` (also a keyed hash; 15 minutes, five tries, five codes a day per address and ten addresses a day per link), and `invitation_redeem` creates the member, its profile, settings and onboarding in the same transaction and marks the link used. A second attempt waits for the lock and then finds the link used. Redemption gives an ordinary membership: it never sets a role, a designation other than `member`, or verification.
 - **Activity is a count per day:** visits, profiles opened, searches. Never whose profile, what was searched or what was written.
 - **Marks are separate from roles.** How someone is shown (`members.designation`: member, founder or affiliate) and whether they're verified (`admin.verifications`) are two independent facts. Neither is staff access: an Affiliate has ordinary member permissions. Members can't write either; only the founder can, through `admin.set_verified` and `admin.set_designation`. The founder can't be unverified or re-designated, and nobody can change their own. `admin.designations` and `admin.verifications` record when, by whom and an optional reason.
 - **Audit.** Every staff function that changes something writes to `admin.actions`.
@@ -78,12 +81,13 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 
 | Area | Functions |
 |---|---|
-| Members and invitations | `members`, `member`, `account_for`, `creatable`, `invitee`, `create_member`, `issue_code`, `revoke_code`, `check_code`, `redeem_code`, `member_email`, `set_status`, `set_role`, `set_verified`, `set_designation`, `describe_member`, `invitations` |
+| Members and invitations | `members`, `member`, `account_for`, `creatable`, `invitee`, `create_member`, `issue_code`, `revoke_code`, `check_code`, `redeem_code`, `member_email`, `set_status`, `set_role`, `set_verified`, `set_designation`, `describe_member`, `invitations`, `make_invitation`, `renew_invitation`, `revoke_invitation`, `invitation_for`, `invitation_sent` |
 | Community | `reports`, `resolve_report`, `remove_content`, `gatherings`, `cancel_gathering`, `announce`, `announcements`, `withdraw_announcement` |
 | Feedback and figures | `feedback`, `update_feedback`, `analytics` |
 | Platform | `settings`, `change_setting`, `operations`, `history` |
 | Concierge | `concierge`, `concierge_request`, `concierge_reply`, `concierge_set_status`, `concierge_propose`, `concierge_withdraw`, `concierge_note` |
-| The server itself | `queue_email`, `email_result`, `email_event`, `claim_updates`, `unsent_announcements`, `push_due`, `push_message`, `push_gone`, `note_auth`, `auth_history`, `recoverable`, `count_error`, `vitals`, `expire`, `departed`, `accounts` |
+| The server itself | `queue_email`, `email_result`, `email_event`, `claim_updates`, `unsent_announcements`, `push_due`, `push_message`, `push_gone`, `note_auth`, `auth_history`, `recoverable`, `count_error`, `vitals`, `expire`, `departed`, `accounts`, `invitation_email_event` |
+| Invitation links, for someone not yet signed in | `invitation_view`, `invitation_code`, `invitation_verify`, `invitation_redeem`. Each needs the link's hash, so they work only for whoever holds the link |
 
 **Roles.** Each function checks `admin.staff`:
 
@@ -114,7 +118,7 @@ Pages show photos through short-lived signed URLs. The browser re-encodes photos
 
 ## What is removed by itself
 
-Once a day `admin.expire()` and the server remove: notifications after 6 months (90 days once read), activity after 400 days, error counts after 90 days, sign-in records, email records and used codes after 12 months, audit entries, closed reports and closed feedback after 24 months, invitations nobody took up after 90 days, and accounts 90 days after their membership was revoked. An account that is erased, by its owner or by the schedule, loses its files first and then everything that hangs on it.
+Once a day `admin.expire()` and the server remove: notifications after 6 months (90 days once read), activity after 400 days, error counts after 90 days, sign-in records, email records and used codes after 12 months, audit entries, closed reports and closed feedback after 24 months, invitations nobody took up after 90 days, used invitation links after 24 months, confirmation codes a day after they run out, and accounts 90 days after their membership was revoked. An account that is erased, by its owner or by the schedule, loses its files first and then everything that hangs on it.
 
 ## Backups
 
