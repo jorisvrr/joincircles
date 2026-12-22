@@ -97,7 +97,9 @@ Applications live in a separate `intake` schema that members cannot reach. An ap
 | Direct messages with requests, read state, photos, offline retry | **Operational**, closed. Not end-to-end encrypted |
 | Gatherings with a private address for confirmed guests, calendar file | **Operational**, closed |
 | Personal plans, notifications, push on the installed app | **Operational**, closed |
-| Verified badge and Affiliate role, managed from the review room | **Built and tested locally**, awaiting review |
+| Verified badge and Affiliate role, managed from the review room | **Built and tested locally**, awaiting the founder; needs one SQL file in production first |
+| Desktop layouts: messages side by side, a right-hand column on Today and Network, two-column Account | **Built and tested locally**, awaiting the founder |
+| Brand mark (the Orbit) in the side bar and on Today | **Built**, awaiting the founder |
 | Concierge (human requests) | **Disabled**: code complete, shown as "Available soon" |
 | Stories, AI features | **Future**, deliberately postponed |
 
@@ -252,7 +254,7 @@ flowchart LR
 - *Cause:* plain links caused full page reloads; signed photo URLs changed on every render so nothing could be cached (155 signing requests in one test session); data was fetched one query after another; there was no client-side router cache.
 - *Investigation:* a measurement script recorded time to feedback, time to content, and every Supabase request per navigation, with an artificial 20 ms delay to mimic a real network.
 - *Solution:* client-side links; a same-origin photo route with stable URLs and long-lived private caching; parallel queries; a short router cache; skeleton screens for every page; optimistic actions with rollback.
-- *Result:* returning to a tab went from about 0.36–0.4 s to about 50 ms with no requests; a first visit to a main tab, now prefetched, to 45–91 ms; opening a conversation from about 0.97 s to 0.82 s. See [Measurements](#9-measurements).
+- *Result:* returning to a tab went from about 0.36–0.4 s to about 50 ms with no requests; a first visit to a main tab, now prefetched, to 45–91 ms. (An earlier version of this page also reported opening a conversation going from 0.97 s to 0.82 s; that figure turned out to be inflated by the test tool, see below.) See [Measurements](#9-measurements).
 - *Lesson:* measure the request mix, not only the clock. The biggest cost was invisible in the UI.
 
 **Keeping verification separate from permissions**
@@ -267,19 +269,46 @@ flowchart LR
 - *Solution:* every member action now clears the client's router cache through one helper, so no screen shows what was true before an action.
 - *Lesson:* a cache is a promise about freshness; each write has to keep it.
 
+**A measurement that measured the tool**
+- *Problem:* opening a conversation measured about 0.82 s, far above the 0.4 s target, yet felt quick.
+- *Investigation:* a trace with a DOM observer, a long-task observer and the server's request log showed the conversation on screen after about 0.35 s. The test tool's "wait until visible" checks less often the longer it waits (up to every 0.5 s), so it reported the moment it looked, not the moment the page was ready.
+- *Solution:* the script now checks on every frame, and also waits for the right address, so a page left over from before can't count. Measured that way, opening takes 334–348 ms, both before and after this phase; a conversation opened before reopens in 14–26 ms.
+- *Lesson:* before optimising, check that the clock measures the product.
+
+**Clearing everything after every tap**
+- *Problem:* after a reaction, the server made 21–22 database requests.
+- *Cause:* every action cleared the browser's whole page memory, so the page on screen and every page kept in memory were loaded again; small actions also loaded the full member first.
+- *Solution:* actions that change only the page on screen now refresh only that page; reacting, saving and marking as read use the member's own token with one small check that the membership is active, and leave pages alone. The buttons remember the member's choice for the rest of the session, so a page shown again from memory doesn't show an older state. Structural actions (joining, onboarding, connecting) still clear everything, on purpose.
+- *Result:* 2–3 requests after a reaction instead of 21–22, measured under identical conditions.
+- *Lesson:* a cache rule that is safe everywhere is usually expensive everywhere; decide per action.
+
+**A new table that quietly allowed too much**
+- *Problem:* in the new SQL file, the table for Affiliate profiles picked up the platform's default rights for the public and member roles, including `TRUNCATE`, which ignores row-level security. The Data API can't issue it, so it was not reachable, but it broke the project's least-privilege rule.
+- *How it was found:* not by the authorisation tests, but by testing the undo script: comparing the database's full structure before the file, after it, after undoing it and after applying it again.
+- *Solution:* the file now removes all rights before granting exactly what is needed (it had not been deployed yet). A new database test fails if any table or view in the platform's schemas gives the public role anything, or members more than reading and writing.
+- *Lesson:* test the shape of the whole database, not only the rules you meant to write.
+
+**Today sent desktop users to Notifications**
+- *Problem:* on a desktop, choosing Today after visiting Notifications opened Notifications again.
+- *Cause:* each tab remembers its last screen, the way a phone app does. On a phone Notifications belongs to Today, but on a desktop it has its own place in the side bar.
+- *Solution:* in the side bar, Today only remembers its own screens. Found by the measurement script, not by a person.
+
 **Signing out on a shared device**
 - *Problem:* after signing out, photos of the previous account could remain in the browser cache.
 - *Solution:* sign-out became a same-origin form post to a route that ends the session and sends `Clear-Site-Data: "cache"`; cross-site posts are refused. A first version refused every sign-out, because the site's no-referrer policy makes browsers send `Origin: null` on form posts; the check now relies on `Sec-Fetch-Site`, and tests assert both the refusal and that no session cookie remains.
+- *Later:* signing out now also forgets what the browser kept for the member, recent searches and unsent drafts, and a browser test checks that nothing named after Circles remains in the browser's storage afterwards.
 - *Lesson:* sign-out is a data-lifecycle event, not only a cookie change.
 
 **An intermittent test failure (open)**
 - *Problem:* in one full run, the message-request step of the end-to-end journey failed once and did not recur in four further runs.
-- *Status:* not reproduced since, including six passes in both browsers on 22 December; the cause is unknown and it stays recorded in [Readiness](READINESS.md) rather than hidden.
+- *Status:* not reproduced since, including every full run on 22 December; the cause is unknown and it stays recorded in [Readiness](READINESS.md) rather than hidden. The step now leaves evidence if it fails again: what each browser showed, the rate-limit counters, both members' message settings and the conversation's rows, all fabricated test data.
 - *Lesson:* a flake is a finding. Write it down with the conditions it occurred under.
 
 ## 9. Measurements
 
 Local production build, fictional demo data, a 20 ms delay on every Supabase request, Chromium. These are simulations, not measurements on a physical phone.
+
+**UI refinement phase** (before it, and after it):
 
 | Measure | Before | After |
 |---|---|---|
@@ -289,14 +318,27 @@ Local production build, fictional demo data, a 20 ms delay on every Supabase req
 | Switching tabs: first visible response | 57–76 ms | 38–60 ms |
 | First visit to a main tab: content shown | 356–399 ms | 45–91 ms |
 | Returning to a tab: content shown | 363–399 ms | 48–63 ms, no requests |
-| Open a conversation | 971–979 ms | 817–837 ms |
 | Interaction to Next Paint, worst seen | 16–32 ms | 16–32 ms |
 | Supabase requests, first load of Today | 49 | 26 for the page itself; 54–60 including prefetching the other main tabs |
 | Transferred on first load of Today (phone) | 32 KB | 52 KB, 78 KB with the prefetched tabs |
 
-With a simulated slow connection (1.6 Mbit/s, 150 ms delay) and a phone CPU four times slower, a main tab shows its content in 59–158 ms after the first load. The cost of the speed is more work up front: more requests and bytes on the first load, spent on prefetching. Reacting to a post shows at once on desktop (30 ms); on the simulated phone it measured about 250 ms, which includes the test tool waiting for the picker's animation to settle, while the browser's own interaction timing (INP) stayed at 16–32 ms. Not yet measured: the desktop Account link after it was added to prefetching, and anything on a physical device.
+**Final refinement phase**: the previous version (`7fbd927`) and the final one, built and measured one after the other with the same script, on the same database. Phone is Chromium at iPhone size.
 
-Automated tests at the time of writing: 29 unit tests, 34 database authorisation tests and 50 browser tests pass (2 more are skipped on purpose); the browser suite runs a full member journey in Chromium (desktop) and WebKit (iPhone size) with accessibility checks.
+| Measure | Previous version | Final |
+|---|---|---|
+| Open a conversation, first time (phone / desktop) | 340 / 336 ms | 340 / 338 ms |
+| Open a conversation again | 17–18 ms | 21–25 ms |
+| A main tab or side bar place: content shown | 44–89 ms | 42–93 ms |
+| Reaction shown after the tap (phone / desktop) | 39 / 35 ms | 37 / 38 ms |
+| Supabase requests after a reaction | 21–22 | 2–3 |
+| A sent message appears | 35–40 ms | 43 ms |
+| Interaction to Next Paint, worst seen | 16 ms | 16–32 ms |
+| Supabase requests, first load of Today, prefetching included (phone / desktop) | 54 / 60 | 54 / 60 |
+| Transferred on first load of Today (phone / desktop) | 80 / 99 KB | 82 / 123 KB |
+
+The desktop transfer grew by 24 KB: the side-by-side inbox, the right-hand column and the layout code for them. On a wide screen the side bar's Notifications is loaded in the background like the tabs, which keeps it at 42 ms; without that it measured 355 ms. Gatherings, Plans and profiles load on hover or press instead. Not measured: any of this on a physical device, a real mobile network, or production.
+
+Automated tests on the final version: 29 unit tests, 35 database authorisation tests and 50 browser tests pass (2 more are skipped on purpose); the browser suite runs a full member journey in Chromium (desktop) and WebKit (iPhone size) with accessibility checks. A width sweep rendered 18 screens at 16 widths from 320 to 1920 px in both browsers (576 renders): nothing wider than the screen, no page errors. The code live in production passed its whole browser suite against a database with this phase's SQL file applied.
 
 ## 10. How it was built
 
@@ -318,7 +360,7 @@ Automated tests at the time of writing: 29 unit tests, 34 database authorisation
 
 **CV bullets.**
 - Founded and launched Circles, a private membership network with a live application process (Next.js 16, TypeScript, Supabase, Vercel).
-- Designed a privacy model with per-section profile audiences and PostgreSQL row-level security, verified by 34 automated database authorisation tests and 50 browser tests.
+- Designed a privacy model with per-section profile audiences and PostgreSQL row-level security, verified by 35 automated database authorisation tests and 50 browser tests.
 - Implemented role-based access control separating staff roles, displayed roles and verification, with founder-only audited database functions.
 - Directed AI coding agents through written briefs with explicit security constraints and approval gates; reviewed and released every change.
 - Ran production on free tiers (€0 monthly hosting), with encrypted backups, monitoring every 15 minutes and transactional email.
@@ -332,7 +374,7 @@ Automated tests at the time of writing: 29 unit tests, 34 database authorisation
 5. **How do you prevent duplicate messages on a bad connection?** Each message carries a client id; the database function is idempotent on sender plus client id, so a retry returns the stored message.
 6. **How are backups protected?** They are encrypted with age to a public key. The private key lives offline, so access to the hosting account alone cannot open a backup.
 7. **Why is the verified badge separate from roles?** A badge is presentation; a role is permission. Keeping them apart means granting one can never grant the other, and tests prove it.
-8. **What did you measure, and what changed?** Navigation time and the request mix. Photo URLs that changed on every render caused 155 signing requests in one session; stable URLs, a router cache and prefetching took returning to a tab from about 0.38 s to about 0.05 s.
+8. **What did you measure, and what changed?** Navigation time and the request mix. Photo URLs that changed on every render caused 155 signing requests in one session; stable URLs, a router cache and prefetching took returning to a tab from about 0.38 s to about 0.05 s. Later, clearing the whole cache after every tap cost 21–22 requests per reaction; targeted refreshes brought that to 2–3. And once, the slow number was the test tool itself.
 9. **What isn't finished?** Messages aren't end-to-end encrypted; an independent security test, a paid hosting plan for commercial use, and a real-device test round are prerequisites before outside testers.
 10. **What would you do differently?** Define the presentation-versus-permission split and the performance budget at the start, rather than adding them in a later phase.
 
@@ -348,6 +390,7 @@ Use only renders with fictional data (from the local test stack), never producti
 - One application question and the receipt screen.
 - The review room's queue (fictional applications only).
 - Today, Network (timeline) and a message thread on a phone.
+- Messages side by side, and Today with its right-hand column, on a desktop.
 - A profile with the verified badge and the Affiliate section.
 - The review room's Recognition card for a fictional member.
 - The membership card in full-screen view.
