@@ -681,6 +681,8 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
     await test.step("19a. Signing out leaves nothing private in the browser", async () => {
       const kept = () => b.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k.startsWith("circles.")));
       await b.goto("/app/search?q=Ada");
+      // Remembered once the page has come to life, so wait for that before leaving.
+      await expect.poll(kept).toContainEqual(expect.stringMatching(/^circles\.searches\./));
       await b.goto("/app/messages/" + conversation);
       await b.getByPlaceholder("Message").fill("Fabricated unsent draft.");
       await expect.poll(kept).toEqual(expect.arrayContaining([expect.stringMatching(/^circles\.searches\./), expect.stringMatching(/^circles\.draft\.message\./)]));
