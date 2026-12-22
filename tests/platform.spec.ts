@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import { application, email, fixture, lit, mailTo } from "./fixture";
-import { disaster, everything, rescue } from "./shared";
+import { accounts, disaster, everything, rescue } from "./shared";
 import { totp } from "./totp.mjs";
 
 const password = "Fabricated-" + Math.random().toString(36).slice(2, 10) + "1";
@@ -124,6 +124,7 @@ async function hurry(page: Page, who: Person, city = "Amsterdam") {
 
 test("the private beta, across accounts", async ({ browser, baseURL, viewport, isMobile, hasTouch }, info) => {
   test.setTimeout(600_000);
+  await accounts();
   fixture("truncate intake.buckets; delete from auth.mfa_factors; update private.settings set value = 'true' where key = 'beta'");
   const run = (info.project.name === "chrome" ? "c" : "w") + Math.random().toString(36).slice(2, 7);
   const contexts: BrowserContext[] = [];
@@ -152,10 +153,15 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       expect((await visitor.request.get("/app/session")).status()).toBe(403);
       expect(await visitor.evaluate(() => fetch("/app/session").then((r) => r.status))).toBe(401);
       expect(await (await visitor.request.get("/manifest.webmanifest")).json()).toMatchObject({ start_url: "/app/today", scope: "/app", display: "standalone" });
-      await visitor.goto("/app");
+      await visitor.goto("/");
+      await visitor.getByRole("link", { name: "Member login" }).click();
+      await expect(visitor.getByRole("heading", { name: "Member login" })).toBeVisible();
       await check(visitor, "login");
       await visitor.goto("/app/join");
       await check(visitor, "join");
+      await visitor.goto("/app/privacy");
+      await expect(visitor.getByRole("heading", { level: 1, name: "Members’ privacy" })).toBeVisible();
+      await check(visitor, "privacy");
       await signIn(visitor, "nobody@example.test", "not-a-password-1");
       await expect(visitor.getByText("That email and password don't match a membership.")).toBeVisible();
     });
@@ -669,6 +675,11 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(c).toHaveURL(/\/app(\?|\/paused|$)/);
       await signIn(c, cy.email);
       await expect(c).not.toHaveURL(/\/app\/today/);
+      // Ninety days on, the daily check erases what is left of it, files included.
+      const gone = idOf(cy);
+      fixture(`update public.members set status_changed_at = now() - interval '91 days' where id = ${lit(gone)}; delete from intake.tasks`);
+      expect((await a.request.get("/api/upkeep", { headers: { Authorization: "Bearer " + process.env.CRON_SECRET } })).status()).toBe(200);
+      expect(fixture(`select count(*) from auth.users where id = ${lit(gone)}`)).toMatch(/(^|\n)0$/);
       const id = idOf(ben);
       await b.goto("/app/account/delete");
       await b.locator("[name=password]").fill(password);

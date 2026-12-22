@@ -52,11 +52,29 @@ export async function code(page: Page, value: string) {
   await page.getByLabel("One-time code").fill(value);
   await page.getByRole("button", { name: /ontinue/ }).click();
 }
-/** Empties what applications left behind, forgets the authenticator apps and the kept emails. */
+/**
+ * The two accounts the suites sign in with, usable again. A restore brings accounts back without a
+ * password and drops anyone who isn't a member, so whatever ran before may have left them like that.
+ */
+export async function accounts() {
+  const auth = process.env.SUPABASE_URL + "/auth/v1/admin/users";
+  const headers = { apikey: process.env.SUPABASE_SECRET_KEY!, "Content-Type": "application/json" };
+  for (const email of ["reviewer@example.invalid", "outsider@example.invalid"]) {
+    const id = idOf(email);
+    const answer = await fetch(id ? `${auth}/${id}` : auth, {
+      method: id ? "PUT" : "POST",
+      headers,
+      body: JSON.stringify({ email, password: process.env.TEST_PASSWORD, email_confirm: true }),
+    });
+    if (!answer.ok) throw new Error(`Test account not ready (${answer.status}).`);
+  }
+}
+/** Empties what applications left behind and what monitoring looks at, and forgets the authenticator apps and the kept emails. */
 export async function reset() {
   fixture(
-    "truncate intake.buckets, intake.history, intake.emails, intake.audit, intake.applications, intake.tasks, intake.problems; delete from auth.mfa_factors; delete from auth.sessions",
+    "truncate intake.buckets, intake.history, intake.emails, intake.audit, intake.applications, intake.tasks, intake.problems; delete from auth.mfa_factors; delete from auth.sessions; delete from public.reports; truncate admin.emails, admin.errors, admin.auth_events",
   );
+  await accounts();
   await fetch(services + "/reset");
 }
 

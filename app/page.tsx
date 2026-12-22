@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Instagram, Orbit, Reveal, SharedOrbit } from "@/components/brand";
 import { Visits } from "@/components/visits";
 import { ResumeHint } from "@/components/resume";
+import { platform } from "@/lib/server/platform";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -19,7 +20,8 @@ export default function Home() {
             <span className="wordmark">{site.name}</span>
           </Link>
           <nav>
-            <Link href="/privacy">Privacy</Link>
+            {/* A full page load: members get their own stylesheet and session. */}
+            {platform() ? <a href="/app">Member login</a> : <Link href="/privacy">Privacy</Link>}
           </nav>
         </header>
         <main>

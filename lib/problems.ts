@@ -32,6 +32,10 @@ export const problems = {
     title: "Old applications weren’t deleted",
     text: "Applications older than 12 months are still stored, although the privacy notice promises their deletion.",
   },
+  reports: {
+    title: "A member reported something",
+    text: "A report is open. Read it in the review room under Community, and decide what should happen. This reminder stops when every report is handled.",
+  },
   memberEmails: {
     title: "Emails to members aren’t arriving",
     text: "Several emails to members failed or were refused since yesterday. The review room lists them under Security.",
@@ -87,6 +91,7 @@ export function diagnose(v: Vitals): Problem[] {
   /* Two attempts, because the first may still be busy. */
   if (hours(v.tasks.backup?.done) > 36 && (v.tasks.backup?.attempts ?? 0) >= 2) found.push("backup");
   if (v.overdue > 0) found.push("retention");
+  if ((v.platform?.reports ?? 0) > 0) found.push("reports");
   if ((v.platform?.unsent ?? 0) >= 3) found.push("memberEmails");
   if ((v.platform?.refused ?? 0) > 50) found.push("attempts");
   if ((v.platform?.errors ?? 0) >= 10) found.push("errors");

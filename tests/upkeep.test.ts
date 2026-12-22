@@ -21,6 +21,9 @@ test("problems are judged from the totals", () => {
   };
   assert.deepEqual(inspect(fine), []);
   assert.deepEqual(diagnose({ ...fine, rejected: 5, unsent: 1, overdue: 1 }), ["rejected", "emails", "retention"]);
+  const platform = { members: 3, joined: 0, reports: 0, feedback: 2, errors: 9, refused: 50, unsent: 2 };
+  assert.deepEqual(diagnose({ ...fine, platform }), []);
+  assert.deepEqual(diagnose({ ...fine, platform: { ...platform, reports: 1, errors: 10, refused: 51, unsent: 3 } }), ["reports", "memberEmails", "attempts", "errors"]);
   const backup = (done: string | null, attempts: number) => diagnose({ ...fine, tasks: { backup: { done, attempts } } });
   assert.deepEqual(backup(ago(40), 1), []);
   assert.deepEqual(backup(ago(40), 2), ["backup"]);
