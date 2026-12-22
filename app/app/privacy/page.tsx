@@ -56,7 +56,7 @@ export default function MemberPrivacy() {
         <li>Reports and feedback: 24 months after they’re settled.</li>
         <li>An invitation that isn’t used: 90 days.</li>
         <li>If your membership ends, nobody can see your profile from that moment. The account is deleted 90 days later, or sooner if you ask.</li>
-        <li>Encrypted backups: 30 days. Photos aren’t in them.</li>
+        <li>Encrypted backups of the database: 30 days. An encrypted copy of each photo: until the photo is removed or your account is deleted, and at most a day after that.</li>
       </ul>
       <p>When you delete your account, everything you shared goes at once, and so do your conversations. Reports and feedback stay without your name.</p>
 

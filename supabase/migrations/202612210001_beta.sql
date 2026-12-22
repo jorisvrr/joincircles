@@ -664,6 +664,10 @@ begin
     'use', coalesce((select jsonb_agg(to_jsonb(x) - 'member_id' order by x.day) from private.activity x where x.member_id = me), '[]'));
 end $$;
 
+-- The encrypted copy of members' photos is a scheduled task of its own.
+alter table intake.tasks drop constraint tasks_task_check,
+  add constraint tasks_task_check check (task in ('check', 'backup', 'photos', 'retention', 'summary'));
+
 -- Retention ---------------------------------------------------------------------------------------
 
 create function admin.expire() returns void

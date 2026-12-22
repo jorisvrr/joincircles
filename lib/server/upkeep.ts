@@ -7,6 +7,7 @@ import { reason } from "./reason";
 import { alert, contact, mail, summary, type Kind, type Person } from "./mail";
 import { sendToMember } from "./member-mail";
 import { eraseMember } from "./leave";
+import { copyPhotos } from "./photos";
 import { platform } from "./platform";
 import { sendAnnouncements } from "./staff";
 import { updates } from "../emails/letters";
@@ -28,13 +29,16 @@ async function expire() {
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Runs a task if it hasn't succeeded since `after`. One that fails is tried again on a later run. */
-async function due(task: "backup" | "retention" | "summary", after: Date, work: () => Promise<unknown>) {
+/** A task that returns "later" has done part of its work and goes on at the next run, without counting as failed. */
+async function due(task: "backup" | "photos" | "retention" | "summary", after: Date, work: () => Promise<unknown>) {
   const [row] = await db()`select intake.claim_task(${task},${after}) as mine`;
   if (!row.mine) return;
   let ok = false;
   let why = "";
   try {
-    ok = (await work()) !== false;
+    const result = await work();
+    if (result === "later") return;
+    ok = result !== false;
   } catch (error) {
     why = " " + reason(error);
   }
@@ -104,7 +108,10 @@ export async function upkeep() {
     return false;
   }
   await due("retention", latest(2), expire);
-  if (!upkeepGaps().length) await due("backup", latest(2), backup);
+  if (!upkeepGaps().length) {
+    await due("backup", latest(2), backup);
+    if (platform() && process.env.SUPABASE_SECRET_KEY) await due("photos", latest(2), copyPhotos);
+  }
   try {
     if (process.env.BACKUP_DATABASE_URL) await resendUnsent();
   } catch (error) {

@@ -29,6 +29,11 @@ test("problems are judged from the totals", () => {
   assert.deepEqual(backup(ago(40), 2), ["backup"]);
   assert.deepEqual(backup(null, 1), []);
   assert.deepEqual(backup(null, 2), ["backup"]);
+  /* Copying photos goes on across runs, so a few unfinished ones are normal. */
+  const photos = (done: string | null, attempts: number) => diagnose({ ...fine, tasks: { photos: { done, attempts } } });
+  assert.deepEqual(photos(ago(30), 6), []);
+  assert.deepEqual(photos(null, 3), []);
+  assert.deepEqual(photos(ago(40), 4), ["photos"]);
   assert.deepEqual(inspect({ ...fine, undelivered: 1, tasks: { ...fine.tasks, check: { done: ago(2), attempts: 0 } } }), ["checks", "undelivered"]);
 });
 test("a failure is logged by its code, never with what it was about", () => {

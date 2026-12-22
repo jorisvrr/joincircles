@@ -22,7 +22,7 @@ const tables = () => [
  * Everything in the database as one encrypted file. All tables are read at the same moment. The file
  * is encrypted here, for a key whose private half exists only in the founder's password manager:
  * neither this server nor the storage can open it again. See scripts/backup.mjs for reading it.
- * Photos aren't in it: they live in Supabase Storage, which this file only refers to.
+ * Photos aren't in it: they live in Supabase Storage, and lib/server/photos.ts keeps encrypted copies.
  */
 async function seal() {
   const lines: string[] = [];

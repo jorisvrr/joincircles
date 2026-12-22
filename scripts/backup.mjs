@@ -3,13 +3,17 @@
 //   npm run backup login <certificate> sets up the backup's database login, tests it and copies its address
 //   npm run backup check <file.age>    opens a backup and prints how much is in it, never what
 //   npm run backup restore <file.age>  fills an empty database that has all migrations
+//   npm run backup photos [folder]     puts the encrypted copies of members' photos back into Storage
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
 import { Decrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 import postgres from "postgres";
+import { createClient } from "@supabase/supabase-js";
+import { get, list } from "@vercel/blob";
 import { platformTables } from "../lib/backup-tables.mjs";
 
 const stop = (message) => {
@@ -69,15 +73,71 @@ The public key below goes into Vercel as BACKUP_KEY. It isn't secret:
 ${await identityToRecipient(secret)}`);
 }
 
-async function open(file) {
-  if (!file) stop("Name the backup file, for example: npm run backup check ~/Downloads/backup.age");
-  const sealed = readFileSync(file);
+/** The private key, asked once and checked before anything else happens. */
+async function identity() {
+  const secret = await ask("Paste the private key (it stays hidden), then press Enter: ", "BACKUP_PRIVATE_KEY");
   const decrypter = new Decrypter();
   try {
-    decrypter.addIdentity(await ask("Paste the private key (it stays hidden), then press Enter: ", "BACKUP_PRIVATE_KEY"));
+    decrypter.addIdentity(secret);
   } catch {
     stop("That isn't a private key. It starts with AGE-SECRET-KEY-1.");
   }
+  return decrypter;
+}
+
+/**
+ * Members' photos, from the copies the website keeps in Vercel's private storage (or from a folder of
+ * them), back into a Supabase project's Storage. Files that are already there are replaced by the copy.
+ */
+async function photos(folder) {
+  const decrypter = await identity();
+  let names;
+  let read;
+  if (folder) {
+    if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) stop("That isn't a folder.");
+    names = readdirSync(folder, { recursive: true }).filter((n) => n.endsWith(".age"));
+    read = async (name) => readFileSync(join(folder, name));
+  } else {
+    const token = await ask("Paste the read-write token of the store circles-backups (Vercel, Storage, .env.local): ", "BLOB_READ_WRITE_TOKEN");
+    names = [];
+    let cursor;
+    do {
+      const page = await list({ prefix: "photos/", cursor, token });
+      names.push(...page.blobs.map((b) => b.pathname.slice("photos/".length)));
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    read = async (name) => {
+      const blob = await get("photos/" + name, { access: "private", token, useCache: false });
+      return new Uint8Array(await new Response(blob.stream).arrayBuffer());
+    };
+  }
+  const url = await ask("Paste the new project's URL (https://….supabase.co): ", "RESTORE_SUPABASE_URL");
+  const key = await ask("Paste a secret key of that project (sb_secret_…, it stays hidden): ", "RESTORE_SUPABASE_SECRET_KEY");
+  const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const types = { jpg: "image/jpeg", webp: "image/webp", png: "image/png" };
+  let done = 0;
+  for (const name of names) {
+    const path = name.replaceAll("\\", "/").slice(0, -4);
+    const [bucket, member, file] = path.split("/");
+    if (!/^(avatars|media|chat|feedback)$/.test(bucket) || !/^[0-9a-f-]{36}$/.test(member) || !/^[a-z0-9-]{8,64}[.](jpg|webp|png)$/.test(file ?? ""))
+      stop(`Not a photo copy: ${name}. Nothing after the first ${done} was put back.`);
+    let bytes;
+    try {
+      bytes = await decrypter.decrypt(await read(name));
+    } catch {
+      stop(`This key doesn't open ${name}. ${done} photos were put back before it.`);
+    }
+    const { error } = await supabase.storage.from(bucket).upload(`${member}/${file}`, bytes, { contentType: types[file.split(".").pop()], upsert: true });
+    if (error) stop(`Storage refused a photo (${error.statusCode ?? error.status ?? "no answer"}). ${done} were put back before it; run this again to go on.`);
+    done++;
+  }
+  console.log(`Put back ${done} photos.`);
+}
+
+async function open(file) {
+  if (!file) stop("Name the backup file, for example: npm run backup check ~/Downloads/backup.age");
+  const sealed = readFileSync(file);
+  const decrypter = await identity();
   let text;
   try {
     text = gunzipSync(await decrypter.decrypt(sealed)).toString("utf8");
@@ -178,7 +238,7 @@ async function restore(file) {
   }
   console.log(`Restored. Before the site uses this database:
   1. Delete again every application and account you erased after this backup was made.
-  2. ${members.length ? "Passwords and authenticator apps aren't in a backup: everyone, you included, chooses a new password with Forgot password." : "Add the reviewers to intake.admins (docs/OPERATIONS.md)."}${members.length ? "\n  3. Photos aren't in this backup. Members add them again, unless Storage itself survived." : ""}`);
+  2. ${members.length ? "Passwords and authenticator apps aren't in a backup: everyone, you included, chooses a new password with Forgot password." : "Add the reviewers to intake.admins (docs/OPERATIONS.md)."}${members.length ? "\n  3. Put the photos back with: npm run backup photos" : ""}`);
 }
 
 const [command, file] = process.argv.slice(2);
@@ -186,4 +246,5 @@ if (command === "key") await key();
 else if (command === "login") await login(file);
 else if (command === "check") await open(file);
 else if (command === "restore") await restore(file);
-else stop("Use: npm run backup key | login <certificate> | check <file> | restore <file>");
+else if (command === "photos") await photos(file);
+else stop("Use: npm run backup key | login <certificate> | check <file> | restore <file> | photos [folder]");

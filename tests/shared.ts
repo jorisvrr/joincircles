@@ -91,8 +91,23 @@ export const disaster = () =>
   fixture(`truncate intake.history, intake.emails, intake.audit, intake.applications, intake.problems, intake.admins restart identity;
     truncate public.members, public.announcements, admin.staff, admin.actions, admin.auth_events, admin.emails, admin.access_codes cascade;
     delete from auth.users`);
+/** Every photo in Storage, as bucket/member/file. */
+export const storedPhotos = () => fixture("select bucket_id || '/' || name from storage.objects order by 1").split("\n").filter(Boolean);
+/** Loses every photo too, the way a lost project would: through Storage, so the files go as well. */
+export async function losePhotos() {
+  for (const bucket of ["avatars", "media", "chat", "feedback"]) {
+    const names = fixture(`select name from storage.objects where bucket_id = '${bucket}'`).split("\n").filter(Boolean);
+    if (!names.length) continue;
+    const answer = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket}`, {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + process.env.SUPABASE_SECRET_KEY, apikey: process.env.SUPABASE_SECRET_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: names }),
+    });
+    if (!answer.ok) throw new Error(`Storage kept the photos (${answer.status}).`);
+  }
+}
 /** The founder's own command, as written in docs/BACKEND.md. */
-export const rescue = (command: "check" | "restore", file: string, env: Record<string, string> = {}) =>
+export const rescue = (command: "check" | "restore" | "photos", file: string, env: Record<string, string> = {}) =>
   execFileSync("node", ["scripts/backup.mjs", command, file], {
     encoding: "utf8",
     stdio: "pipe",

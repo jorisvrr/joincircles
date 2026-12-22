@@ -28,6 +28,10 @@ export const problems = {
     title: "The daily backup isn’t working",
     text: "There is no recent backup, although it was tried more than once. The Vercel logs say why, after “backup.failed”.",
   },
+  photos: {
+    title: "Photos aren’t being copied",
+    text: "The encrypted copy of members’ photos hasn’t finished for a day and a half. The database backup is separate. The Vercel logs say why, after “photos.failed”.",
+  },
   retention: {
     title: "Old applications weren’t deleted",
     text: "Applications older than 12 months are still stored, although the privacy notice promises their deletion.",
@@ -59,7 +63,7 @@ export type Problem = keyof typeof problems;
 type Task = { done: string | null; attempts: number };
 /** Totals from the database. Never anything about a person. */
 export type Vitals = {
-  tasks: Partial<Record<"check" | "backup" | "retention" | "summary", Task>>;
+  tasks: Partial<Record<"check" | "backup" | "photos" | "retention" | "summary", Task>>;
   received: number;
   waiting: number;
   expiring: number;
@@ -90,6 +94,7 @@ export function diagnose(v: Vitals): Problem[] {
   if (v.unsent > 0) found.push("emails");
   /* Two attempts, because the first may still be busy. */
   if (hours(v.tasks.backup?.done) > 36 && (v.tasks.backup?.attempts ?? 0) >= 2) found.push("backup");
+  if (hours(v.tasks.photos?.done) > 36 && (v.tasks.photos?.attempts ?? 0) >= 4) found.push("photos");
   if (v.overdue > 0) found.push("retention");
   if ((v.platform?.reports ?? 0) > 0) found.push("reports");
   if ((v.platform?.unsent ?? 0) >= 3) found.push("memberEmails");

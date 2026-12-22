@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import { application, email, fixture, lit, mailTo } from "./fixture";
-import { accounts, disaster, everything, rescue } from "./shared";
+import { accounts, disaster, everything, losePhotos, rescue, storedPhotos } from "./shared";
 import { totp } from "./totp.mjs";
 
 const password = "Fabricated-" + Math.random().toString(36).slice(2, 10) + "1";
@@ -690,19 +690,31 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
         + (select count(*) from storage.objects where name like ${lit(id + "/%")})`).split("\n").pop()).toBe("0");
     });
     await test.step("22. Everything is lost, and comes back from the encrypted backup", async () => {
-      fixture("delete from intake.tasks where task = 'backup'");
-      rmSync(process.env.BACKUP_TEST_DIR!, { recursive: true, force: true });
+      const vault = process.env.BACKUP_TEST_DIR!;
+      fixture("delete from intake.tasks where task in ('backup', 'photos')");
+      // Earlier database backups go; the photo copies from step 21 stay, Ben's among them.
+      for (const name of readdirSync(vault)) if (name.endsWith(".age")) rmSync(join(vault, name));
       const run = await a.request.get("/api/upkeep", { headers: { Authorization: "Bearer " + process.env.CRON_SECRET } });
       expect(run.status()).toBe(200);
-      const file = join(process.env.BACKUP_TEST_DIR!, readdirSync(process.env.BACKUP_TEST_DIR!)[0]);
+      const file = join(vault, readdirSync(vault).find((name) => name.endsWith(".age"))!);
+      // One encrypted copy per photo, and none of a photo that is gone, such as Ben's after he left.
+      const photos = storedPhotos();
+      const copies = (readdirSync(join(vault, "photos"), { recursive: true }) as string[]).filter((n) => n.endsWith(".age")).map((n) => n.slice(0, -4)).sort();
+      expect(photos.length).toBeGreaterThan(2);
+      expect(copies).toEqual(photos);
+      expect(readFileSync(join(vault, "photos", copies[0] + ".age")).subarray(0, 21).toString()).toBe("age-encryption.org/v1");
       const sealed = readFileSync(file);
       for (const words of [ada.email, "fabricated hello", ada.handle]) expect(sealed.includes(words)).toBe(false);
       const before = everything();
       expect(before).toContain(ada.handle);
       disaster();
+      await losePhotos();
       expect(everything()).not.toContain(ada.handle);
+      expect(storedPhotos()).toEqual([]);
       rescue("restore", file);
       expect(everything()).toBe(before);
+      rescue("photos", join(vault, "photos"), { RESTORE_SUPABASE_URL: process.env.SUPABASE_URL!, RESTORE_SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY! });
+      expect(storedPhotos()).toEqual(photos);
       // Nobody was notified again, and nobody is still signed in. A new password by email opens it all.
       await a.goto("/app/today");
       await expect(a).toHaveURL(/\/app\?next=/);
