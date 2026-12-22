@@ -159,6 +159,9 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await check(visitor, "login");
       await visitor.goto("/app/join");
       await check(visitor, "join");
+      await visitor.goto("/app/rules");
+      await expect(visitor.getByRole("heading", { level: 1, name: "House rules" })).toBeVisible();
+      await check(visitor, "rules");
       await visitor.goto("/app/privacy");
       await expect(visitor.getByRole("heading", { level: 1, name: "Members’ privacy" })).toBeVisible();
       await check(visitor, "privacy");

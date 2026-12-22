@@ -62,7 +62,7 @@ export function JoinForm() {
       <label className="check">
         <input type="checkbox" name="terms" required />
         <span>
-          I've read <a className="link" href="/app/privacy" target="_blank">how Circles uses my information</a>. Members will see my profile as I set it up next.
+          I've read the <a className="link" href="/app/rules" target="_blank">house rules</a> and <a className="link" href="/app/privacy" target="_blank">how Circles uses my information</a>. Members will see my profile as I set it up next.
         </span>
       </label>
     </ActionForm>

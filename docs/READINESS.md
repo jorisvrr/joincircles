@@ -33,8 +33,8 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 - [ ] Two real accounts that connect, talk, send a photo, and block each other.
 - [ ] Invitation and password emails arrive in Gmail, Apple Mail and Outlook, and not in spam. Resend’s free plan sends 100 emails a day.
 - [ ] A restore into a second, temporary Supabase project, from a real production file, photos included.
-- [ ] A free outside monitor on joincircles.vip, because the site’s own alerts stop when the site does.
-- [ ] House rules for members, short, and who answers a report within a day.
+- [ ] Check that GitHub emails you about failed workflows (GitHub, Settings, Notifications, Actions). The outside check in `.github/workflows/uptime.yml` starts once this branch is merged.
+- [ ] Approve the [house rules](../app/app/rules/page.tsx), and decide who answers a report within a day ([how](OPERATIONS.md#reports-and-moderation)).
 
 ## Before the official opening
 
@@ -55,8 +55,9 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Visits | Which pages load Vercel’s counting script, and what a counted address may contain | Only `/`, `/apply`, `/privacy`, without query |
 | In the browser runs | Accessibility rules (WCAG 2.1 AA) on the main screens, losing the connection while sending, a restore after losing everything (photos included), another time zone than the server’s | Passed |
 | Simulated only | Phone sizes, touch, the phone keyboard | Not the same as a phone |
+| Slow connection, simulated | 1.6 Mbit/s with 150 ms delay and a phone four times slower than a Mac: first visit to the home page, the form, login and Today | 1.4–2.1 s until readable, 190–310 KB. Each page after that 0.25–0.6 s |
 | Real devices | City field on an iPhone, by the founder | Works |
-| **Not done** | The platform on any real device, Instagram’s browser, Outlook for Windows, real push notifications, slow connections, many members at once, restoring photos from Vercel’s storage, production itself | |
+| **Not done** | The platform on any real device, Instagram’s browser, Outlook for Windows, real push notifications, a real slow connection, many members at once, restoring photos from Vercel’s storage, production itself | |
 
 ## Known limits
 

@@ -34,6 +34,29 @@ These sections appear once the [platform](PLATFORM.md) is open.
 - **You can’t read conversations.** When a member reports a message, the report holds a copy of that message only.
 - **A member asks for their data or wants to leave:** they do both themselves under Account. If they can’t sign in, use **Forgot password** first.
 
+## Reports and moderation
+
+Members agree to the [house rules](../app/app/rules/page.tsx) when they join. While a report is open you get an alert once a day.
+
+1. **Within a day,** open **Community → Reports**. A report shows what was reported, why, and for a message a copy of that one message. That is all you get to see: never ask a member for more of a conversation than they choose to show you.
+2. **Mark it as Reviewing** so another staff member knows you have it.
+3. **Decide,** smallest step that is enough:
+
+   | What happened | What you do |
+   | --- | --- |
+   | Not against the rules | **Dismiss**, with a short note |
+   | A first, small slip (a pitch, a sharp remark) | Write to the member yourself, kindly, then **Actioned** |
+   | Something that shouldn’t stay | **Remove** the post, reply or message, then write to the member |
+   | Repeated, or harassment of one person | **Suspend** under Members, with a note. Talk before restoring |
+   | Threats, hate, sexual content, fraud, a fake identity | **Revoke** at once |
+
+4. **Write the note** as if the member will read it one day: what happened and what you decided. No opinions about the person.
+5. **The reporter** isn’t told the outcome automatically. Thank them briefly if they wrote to you. Never tell anyone who reported.
+6. **Danger or a crime:** if someone is at risk, call the emergency number first (112). Keep the report, don’t delete anything, and ask for advice before acting further.
+7. **A member disagrees:** someone other than the one who decided looks again, within a week.
+
+Look at **Community → Reports** filtered on everything once a month: the same name in several reports is a reason to talk, even if each one was small.
+
 ## Authorise a reviewer
 
 Create an individual user through Supabase Auth as an operator, with signup disabled. Use a unique random password and a private delivery channel. Copy the Auth UUID. In an owner psql session, bind the value when prompted.
@@ -113,7 +136,7 @@ The website checks itself every 15 minutes and emails `NOTIFY_EMAIL` when someth
 | Pages in Circles are failing | Ten or more errors since yesterday | Daily |
 | Sign-in isn’t responding | Supabase’s login service failed two tries | Every 6 hours |
 
-On Mondays you get **Circles this week**: new applications, emails, the last backup and what will be deleted soon. **If it doesn’t arrive, look.** The alerts are sent by the same website and email service they watch, so when Vercel or Resend itself is down there is no alert. A free outside monitor on joincircles.vip would cover that gap; none is connected.
+On Mondays you get **Circles this week**: new applications, emails, the last backup and what will be deleted soon. **If it doesn’t arrive, look.** The alerts are sent by the same website and email service they watch, so when Vercel or Resend itself is down there is no alert. For that gap, GitHub looks at the home page, the form and the database every 30 minutes from outside ([uptime.yml](../.github/workflows/uptime.yml)) and emails you when they don’t answer. Make sure failed workflows reach you: GitHub, Settings, Notifications, Actions.
 
 ## Availability
 

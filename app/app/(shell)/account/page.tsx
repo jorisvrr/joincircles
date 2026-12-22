@@ -68,7 +68,7 @@ export default async function Account() {
         <li><a className="row" href="/app/account/delete" style={{ color: "var(--danger)" }}>Delete account</a></li>
       </ul>
       <p className="list-foot">
-        Signed in as {v.email}. <a className="link" href="/app/privacy">How Circles uses your information</a>
+        Signed in as {v.email}. <a className="link" href="/app/rules">House rules</a> · <a className="link" href="/app/privacy">How Circles uses your information</a>
       </p>
     </div>
   );
