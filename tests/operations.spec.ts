@@ -386,3 +386,10 @@ test("the backup login can read and nothing else", async ({ request }) => {
     await web.end();
   }
 });
+
+test("an outside monitor gets a plain answer and nothing more", async ({ request }) => {
+  const answer = await request.get("/api/up");
+  expect(answer.status()).toBe(200);
+  expect(await answer.json()).toEqual({ ok: true });
+  expect(answer.headers()["cache-control"]).toBe("no-store");
+});
