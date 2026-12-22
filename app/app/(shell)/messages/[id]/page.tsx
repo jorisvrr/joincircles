@@ -44,7 +44,7 @@ export default async function Conversation({ params }: { params: Promise<{ id: s
         {other ? (
           <Link className="center" href={"/app/people/" + other.handle} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
             <Avatar name={name} src={other.avatar} size={30} />
-            <span className="who" style={{ minWidth: 0 }}><span className="text">{name}</span><Marks designation={other.designation} verified={verifiedOf(other)} /></span>
+            <span className="who" style={{ minWidth: 0 }}><span className="text">{name}</span><Marks verified={verifiedOf(other)} /></span>
           </Link>
         ) : (
           <span className="center secondary">{name}</span>

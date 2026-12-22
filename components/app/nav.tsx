@@ -64,7 +64,7 @@ export function TabBar() {
   return (
     <nav className="tabbar" aria-label="Circles">
       {tabs.map((t) => (
-        <Link key={t.href} href={t.href} onClick={go(t)} aria-current={active(t) ? "page" : undefined}>
+        <Link key={t.href} href={t.href} prefetch onClick={go(t)} aria-current={active(t) ? "page" : undefined}>
           <span className="icon">
             <Icon name={t.icon} solid={false} />
             {t.href === "/app/messages" && live?.messages && <i className="tab-dot" aria-label="new" />}
@@ -101,7 +101,7 @@ export function Sidebar({ beta, name, avatar, handle, concierge }: { beta: boole
         circles{beta && <small className="beta">Beta</small>}
       </Link>
       {main.map((t) => (
-        <Link key={t.href} className="nav" href={t.href} onClick={go(t)} aria-current={here(t) ? "page" : undefined}>
+        <Link key={t.href} className="nav" href={t.href} prefetch onClick={go(t)} aria-current={here(t) ? "page" : undefined}>
           <Icon name={t.icon} />
           {t.label}
           {t.dot && <span className="dot" aria-label="new" />}
@@ -120,7 +120,7 @@ export function Sidebar({ beta, name, avatar, handle, concierge }: { beta: boole
         Create
       </Link>
       <span className="spacer" />
-      <Link className="nav me" href="/app/account" onClick={go(tabs[4])} aria-current={active(tabs[4]) ? "page" : undefined}>
+      <Link className="nav me" href="/app/account" prefetch onClick={go(tabs[4])} aria-current={active(tabs[4]) ? "page" : undefined}>
         <Avatar name={name} src={avatar} size={32} />
         <span className="grow">
           <span className="name">{name}</span>

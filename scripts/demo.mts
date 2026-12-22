@@ -296,6 +296,23 @@ async function main() {
     for (let k = 0; k < 10; k++) await note("connections", "connection.accepted", ids[k], "/app/network", 60 * 24 * (3 + k), true);
   });
   await sql.end();
+  // As in production, the founder is verified. Two fictional members show the other combinations:
+  // a verified Affiliate with their section filled in, and a verified Member.
+  await sql`insert into admin.verifications (member_id, verified_by, note) values (${me}, ${me}, 'Demo') on conflict do nothing`;
+  const named = async (first: string, last: string) =>
+    (await sql`select member_id from public.profiles where first_name = ${first} and last_name = ${last}`)[0]?.member_id as string | undefined;
+  const partner = await named("Sofia", "Lindqvist");
+  const known = await named("Oliver", "Grant");
+  if (partner) {
+    await sql`update public.members set designation = 'affiliate' where id = ${partner}`;
+    await sql`insert into admin.designations (member_id, designation, set_by, note) values (${partner}, 'affiliate', ${me}, 'Demo')`;
+    await sql`insert into admin.verifications (member_id, verified_by, note) values (${partner}, ${me}, 'Demo')`;
+    await sql`insert into public.affiliate_profiles (member_id, organisation, services, expertise, places, website, offer)
+      values (${partner}, 'Norrland Studio', 'Interior and furniture design for homes, studios and small hotels.',
+        ${["Interiors", "Furniture", "Hospitality design"]}, 'Amsterdam, Stockholm', 'https://example.com',
+        'A first walk-through of your space without charge, and members-only studio evenings.')`;
+  }
+  if (known) await sql`insert into admin.verifications (member_id, verified_by, note) values (${known}, ${me}, 'Demo')`;
   console.log(`Filled: ${ids.length} members, posts, conversations, gatherings and notifications. Sign in as reviewer@example.invalid.`);
 }
 await main();

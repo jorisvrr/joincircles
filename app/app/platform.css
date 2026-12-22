@@ -85,9 +85,7 @@
   inset: auto 0 0 0;
   display: flex;
   padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
-  background: rgb(0 0 0 / 0.94);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  backdrop-filter: blur(20px) saturate(160%);
+  background: #000;
   border-top: 0.5px solid var(--sep);
 }
 .tabbar a {
