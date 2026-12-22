@@ -1,0 +1,88 @@
+# The member platform
+
+Members use Circles at [joincircles.vip/app](https://joincircles.vip/app): the same site, Vercel project, Supabase project and database as the public pages and the applications. It installs on a phone as an app. It is closed until the founder opens it, and it is always by invitation.
+
+[Readiness](READINESS.md) · [Beta test plan](BETA_TEST_PLAN.md) · [Database](DATABASE.md) · [Operations](OPERATIONS.md)
+
+## How it fits together
+
+| Part | Where | Who |
+|---|---|---|
+| Public site, application, applicant notice | `/`, `/apply`, `/privacy` | Everyone |
+| Member platform, members’ notice | `/app/…`, `/app/privacy` | Members with an active membership |
+| Review room | a private address | Staff, with a password and a one-time code |
+
+- **Members read and write with their own token.** Row-level security in the database decides what each of them gets, for pages, live updates and photos alike. A native app can use the same rules.
+- **Staff work through functions in `admin`,** called by the server after Supabase has confirmed who they are and a one-time code was used. There is no function that returns a conversation.
+- **The secret key** (`SUPABASE_SECRET_KEY`) is used on the server only, for accounts and files. It has no access to the platform’s tables.
+- **Sessions** are HttpOnly cookies for `/app` only. The browser gets a short-lived token for live updates, never the refresh token.
+
+## From application to member
+
+1. **Applied, Under review, Waitlisted, Approved, Declined** describe an application. They live in `intake` and give no access.
+2. Approving offers a choice: **access later** (sends the acceptance), **invite now**, or **no email**.
+3. **Invited**: an account exists with a draft profile made from the application, and a code has gone out. Codes work once, for one email address, for a number of days set under Platform (7). Only a keyed hash is stored. Five wrong tries lock a code. A new code replaces the old one.
+4. **Setting up**: the person has chosen a password and is completing their profile. They can stop and continue on any device. Nobody sees them yet.
+5. **Active**: the profile is finished. **Suspended** and **Revoked** take effect on the next request, also for a session that is already open. A revoked account is erased after 90 days.
+
+Why someone applied, their phone number, referral details and the review notes never leave the application.
+
+## Switches
+
+Under **Platform** in the review room. The database checks them on every action, so a switch works at once and can’t be bypassed from a browser.
+
+| Switch | Off means |
+|---|---|
+| Private beta | The “Beta” mark and the early-access wording disappear. This is the whole step from beta to an ordinary network |
+| Member access | Only the team can use `/app` |
+| Invitations | No new invitations, and open codes wait |
+| Membership applications | The public form is closed |
+| Maintenance (on) | Members see “We’ll be right back” |
+| Posts, Finding members, Messages, Gatherings | That part rests, and nothing in it is lost |
+| Concierge | “Available soon.” The code is complete and stays closed until this is on |
+| Short survey | The three extra questions under Give feedback are hidden |
+
+`PLATFORM` in Vercel is the master switch. Without `live` in production there is no platform at all, whatever the database says.
+
+## Opening it, step by step
+
+Only the founder does this, and only after the backup shows **Last backup** in the review room. Merge in this order: the visits fix, then the city field (after its SQL file), then the platform. Steps 1 to 4 change nothing for visitors or applicants.
+
+1. **Database.** In Supabase’s SQL Editor run these files, each once and in this order. Each is one transaction: if it fails, nothing of it stays.
+   1. `202612170005_places.sql` (skip it if the city field is already live)
+   2. `202612180001_platform.sql`
+   3. `202612180002_admin.sql`
+   4. `202612210001_beta.sql`
+2. **Make yourself the founder.** In the SQL Editor, with the email address you use for the review room:
+   ```sql
+   select admin.bootstrap_founder('your@email', 'Your Name');
+   ```
+   It answers `@joris`. Nothing else can give out that name or role. You sign in at `/app` with the same password as the review room.
+3. **Supabase → Authentication.** Turn off *Allow new users to sign up*. Keep Email on and set the minimum password length to 10. Set the Site URL to `https://joincircles.vip/app`.
+4. **Supabase → Integrations → Data API.** Turn it on, with `public` as the only exposed schema.
+5. **Vercel → Environment Variables,** Production only:
+   - `SUPABASE_SECRET_KEY`: Supabase → API Keys → a new secret key (`sb_secret_…`)
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` from `npx web-push generate-vapid-keys`, and `VAPID_SUBJECT` as `mailto:` with your contact address
+   - `PLATFORM` = `live`
+6. **Merge and deploy,** then sign in at `/app` and look around. Members can’t exist yet, because nobody has been invited.
+7. **Invite yourself** with a second email address (Invitations → Invite someone directly), go through it on your phone, and mark that account as a **Test account** so it stays out of the figures.
+8. **Before the first outside tester:** move Vercel to a plan that allows commercial use, and check the points marked *before testers* in [Readiness](READINESS.md).
+
+## Going back
+
+| What happened | Do this |
+|---|---|
+| Something is wrong inside `/app` | Review room → Platform → **Maintenance** on. Works at once |
+| One part misbehaves | Turn that part off under Platform |
+| The platform has to disappear | Clear `PLATFORM` in Vercel and redeploy. The site, the form and the review room keep working |
+| A deployment broke something | Vercel → Deployments → the previous one → **Instant Rollback** |
+| Data was lost or damaged | [Restore a backup](OPERATIONS.md#backups) into a new project |
+
+The migrations only add things, and the earlier version of the site works with the new database. So never remove tables to go back. A mistake in a migration is put right with a new migration.
+
+## Things to know
+
+- Turning off someone’s sessions stops the site at once. A token already handed to a browser for live updates runs out within an hour. It gives a suspended or revoked member nothing, because the database checks the membership each time.
+- Changing `RATE_SECRET` makes open invitation codes invalid. Send new ones.
+- Messages are encrypted in transit and at rest, not end-to-end.
+- Times of gatherings and plans are Amsterdam time. Times in conversations follow the reader’s device.

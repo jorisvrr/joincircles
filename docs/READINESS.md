@@ -1,0 +1,68 @@
+# Production readiness
+
+Where Circles stands on 22 December 2026. **Built** means written and covered by automated tests on a local copy of the real stack. It does not mean tried on a phone, or by a person who didn’t build it. Those are separate lines below.
+
+## Status by area
+
+| Area | State |
+|---|---|
+| Public site and applications | Live |
+| Emails to applicants | Live |
+| Application retention and deletion | Live, tested. The first automatic deletion falls due in December 2027 |
+| Visits counted by Vercel | Live, but also on the review room. The fix is ready on its own branch |
+| Encrypted daily backup | Live code, **not yet confirmed in production** |
+| Encrypted copies of photos | Built, tested locally. Restoring from Vercel’s storage itself is untested |
+| City suggestions and country | Built, tried on an iPhone by the founder, not yet live |
+| Member platform, invitations, review room sections | Built, closed |
+| Concierge | Code complete, turned off. Members see “Available soon.” |
+| Stories, native app connection | Not started, on purpose |
+
+## Before anything of the platform goes live
+
+- [ ] The visits fix is merged, so the review room’s address no longer reaches Vercel.
+- [ ] The review room shows a **Last backup**, and `npm run backup check` opens that file.
+- [ ] The city field is merged, with its SQL file run first.
+- [ ] The founder has read and approved the [members’ privacy notice](../app/app/privacy/page.tsx), including erasing revoked accounts after 90 days. Consider having a lawyer read it: a membership can reveal a lot about a person.
+- [ ] The steps under [Opening it](PLATFORM.md#opening-it-step-by-step), 1 to 6.
+
+## Before testers
+
+- [ ] **Vercel on a plan for commercial use.** Hobby doesn’t allow it.
+- [ ] **Supabase:** decide about the paid plan. The free one pauses after a week without activity, has no backups of its own, and holds 1 GB of photos. The checks every 15 minutes keep it active. For 20 testers it is enough, with our own backup confirmed.
+- [ ] A full round on real devices: iPhone Safari, the installed app with notifications, an Android phone with Chrome, Instagram’s browser (join and sign in), and Safari and Chrome on a Mac.
+- [ ] Two real accounts that connect, talk, send a photo, and block each other.
+- [ ] Invitation and password emails arrive in Gmail, Apple Mail and Outlook, and not in spam. Resend’s free plan sends 100 emails a day.
+- [ ] A restore into a second, temporary Supabase project, from a real production file, photos included.
+- [ ] A free outside monitor on joincircles.vip, because the site’s own alerts stop when the site does.
+- [ ] House rules for members, short, and who answers a report within a day.
+
+## Before the official opening
+
+- [ ] The points that came out of the [two weeks of testing](BETA_TEST_PLAN.md).
+- [ ] A security test by someone else. The checks so far were done by the same hands that built it.
+- [ ] A higher email plan if invitations go out in large groups.
+- [ ] Turn off **Private beta**.
+
+## What was tested, and how
+
+| Kind | What | Result |
+|---|---|---|
+| Unit tests | Validation, dates, links, usernames, emails, monitoring | 29 passed |
+| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff | 28 passed |
+| Automated browsers | Chromium at desktop size and WebKit at iPhone size, against a local Supabase, with several accounts at once in separate browsers | 48 passed, 2 skipped on purpose (each checks something only the other browser has). In one earlier full run, step 9 of the journey failed once and didn’t come back in four further runs, one of them with the computer fully loaded |
+| Earlier version | The code that is live now, against a database with all new migrations: an application, its emails, the schedule, a backup that opens, the review room’s sign-in | Passed |
+| Widths | 18 screens at 13 widths from 320 to 1920 px, in Chromium and WebKit: nothing wider than the screen, no page errors | 468 renders, passed |
+| Visits | Which pages load Vercel’s counting script, and what a counted address may contain | Only `/`, `/apply`, `/privacy`, without query |
+| In the browser runs | Accessibility rules (WCAG 2.1 AA) on the main screens, losing the connection while sending, a restore after losing everything (photos included), another time zone than the server’s | Passed |
+| Simulated only | Phone sizes, touch, the phone keyboard | Not the same as a phone |
+| Real devices | City field on an iPhone, by the founder | Works |
+| **Not done** | The platform on any real device, Instagram’s browser, Outlook for Windows, real push notifications, slow connections, many members at once, restoring photos from Vercel’s storage, production itself | |
+
+## Known limits
+
+- Messages aren’t end-to-end encrypted.
+- Replies go one level deep. No video, voice, calls or group conversations.
+- Notifications on an iPhone need Circles on the home screen. That is Apple’s rule.
+- Searching is plain text on a small directory. Beyond a few thousand members it needs indexes and measuring.
+- The app’s pages need a connection. What you typed stays; what you hadn’t opened isn’t there.
+- Everything is in English.

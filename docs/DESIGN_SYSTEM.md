@@ -38,6 +38,18 @@ The website is the public entrance to Circles, not a web version of the app. It 
 - **Reduce Motion.** All movement becomes short opacity fades; delays are zeroed; the Orbit, ambient light and spinners are static; the page transition keeps its crossfade without travel.
 - Reduced transparency and increased contrast are honoured.
 
+## Member platform
+
+[app/app/platform.css](../app/app/platform.css), only under `.app`. It follows the iOS app in dark mode: system black, grouped surfaces, large titles, a floating translucent tab bar on phones and a slim side bar from 960 px. Serif is for a few moments only: the welcome, a name on a profile, Concierge.
+
+- Colours are roles: `--label`, `--label-2`, `--accent` for links, `--bubble` for the main action and one’s own messages, `--danger`. Check contrast on both the page and a card.
+- `:where(.app) a` resets links without weight. Never write `.app a`: it takes the colour from every button and mention.
+- The public stylesheet is loaded too. Look for a class name there before using it.
+- An empty section says what will appear and offers one way to begin. It never invents people, numbers or activity.
+- A part that is turned off keeps its place in the navigation and says so in one calm line.
+- “Beta” is one small mark beside the name, and nothing else.
+- Dialogs are native `<dialog>` and never inside a paragraph.
+
 ## Emails
 
 Emails have their own small system, with the same Orbit, serif and blue: see [Emails](EMAILS.md).

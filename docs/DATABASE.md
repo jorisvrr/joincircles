@@ -5,16 +5,18 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 | Migration | What it adds |
 |---|---|
 | `202612170001_intake.sql`, `…0002_environment.sql` | The private `intake` schema for applications, reachable only by the server role `circles_web`. See [BACKEND.md](BACKEND.md) |
+| `202612170003_upkeep.sql` to `…0005_places.sql` | Scheduled tasks, backups’ read-only login, acceptance emails, and the region and country code of a place |
 | `202612180001_platform.sql` | The member platform: tables, row-level security, grants, member functions and Realtime |
-| `202612180002_admin.sql` | Staff functions in the `admin` schema, the founder bootstrap, and the photo buckets and their policies |
+| `202612180002_admin.sql` | Staff functions in the `admin` schema, access codes, the founder bootstrap, and the photo buckets and their policies |
+| `202612210001_beta.sql` | Settings staff can change, resumable onboarding, searching and introductions, announcements, feedback, activity, email records, sign-in and error records, figures, a member’s own export, retention, and backup access |
 
 ## Schemas
 
 | Schema | Reached by | Holds |
 |---|---|---|
 | `public` | Members, through PostgREST (`/rest/v1`), Realtime and Storage, with their own token | Everything a member can see, behind RLS |
-| `private` | Nobody directly. It isn't exposed through the API, and only the policies and functions use it | Relationship helpers, rate limits, notification writer |
-| `admin` | `circles_web`, from the server | Staff, the audit log, invitations, reserved handles, concierge notes, staff functions |
+| `private` | Nobody directly. It isn't exposed through the API, and only the policies and functions use it | Settings, relationship helpers, rate limits, notification writer, activity per day, onboarding progress |
+| `admin` | `circles_web`, from the server | Staff, the audit log, access codes, reserved handles, concierge notes, emails to members, sign-in and error records, staff functions |
 | `intake` | `circles_web` | Applications |
 
 **API exposure.** `auto_expose_new_tables` is off. Every grant to `authenticated` is written out at the end of `202612180001_platform.sql`, column by column where a member may write. `anon` has no access to anything.
@@ -23,20 +25,22 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 
 | Table | Holds | Members can |
 |---|---|---|
-| `members` | Status (`invited`, `onboarding`, `active`, `suspended`, `revoked`), membership number, designation, dates | Read their own row |
+| `members` | Status (`invited`, `onboarding`, `active`, `suspended`, `revoked`), membership number, designation, dates, and which version of the members’ notice they were shown | Read their own row |
 | `profiles` | Name, handle, headline, company, industry, city, bio, *Currently*, communities, interests, open to, links, photo path, visibility, and one audience per section | Read and update their own row, on the listed columns |
 | `people` (view) | The directory: active members the viewer may see, with each section masked for that viewer | Read |
 | `member_settings` | Who can message you, notification categories, preview style, push | Read and update their own row |
 | `communities`, `interests` | Reference lists from the iOS app | Read |
 | `connections` | Requests and accepted connections, one row per pair | Read rows they're part of. Changes go through functions |
 | `blocks`, `reports` | Their own blocks and reports | Read their own |
-| `posts`, `comments`, `post_reactions`, `mentions` | The text-first feed | Write their own. Reading follows the post's audience and blocks |
+| `posts`, `comments`, `post_reactions`, `saved_posts`, `mentions` | The text-first feed. Replies go one level deep | Write their own. Reading follows the post's audience and blocks |
 | `conversations`, `conversation_members`, `messages` | Direct conversations | Read conversations they're in. Sending goes through functions |
 | `notifications` | Entries for the Notification Centre: a kind, an actor and a link, never message text | Read, mark read, delete their own |
 | `push_subscriptions` | Web Push endpoints | Manage their own |
 | `gatherings`, `gathering_details`, `gathering_guests` | Gatherings. The exact place sits in `gathering_details`, which only the host and attending guests read | Host writes. Joining and invitations go through functions |
 | `concierge_requests`, `concierge_messages`, `concierge_proposals` | Requests to the human concierge team | Create and read their own. Replies and answers go through functions |
 | `plans`, `itinerary_items` | Personal plans | Full control of their own |
+| `announcements` | News from the team, for everyone or one group | Read what is meant for them |
+| `feedback` | What members tell us, with the screen, device and version. Status, priority and notes are for staff | Add and read their own, without the staff’s part |
 
 ## Rules enforced in the database
 
@@ -51,21 +55,33 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 - **Capacity.** `private.seat` locks the gathering row before it counts guests.
 - **Rate limits.** `private.throttle` applies per member and per action. For example: posts 30 a day, messages 60 a minute, message requests 10 a day, connection requests 30 a day, reports 20 a day.
 - **Staff can't read conversations.** `circles_web` has no grant on `messages`. A report copies the text of a message the reporter could read, at the time they report it.
+- **Settings.** `private.settings` holds the switches from [the platform guide](PLATFORM.md#switches). `private.require_feature` stops an action when its part is off, and `private.open_for` closes everything for members under maintenance. Staff can always get in.
+- **Access codes.** `admin.access_codes` holds a keyed hash, never a code. One open code per member, for a limited number of days, single use, locked after five wrong tries.
+- **Activity is a count per day:** visits, profiles opened, searches. Never whose profile, what was searched or what was written.
 - **Audit.** Every staff function that changes something writes to `admin.actions`.
 
 ## Functions members call (`/rest/v1/rpc/…`)
 
 | Area | Functions |
 |---|---|
-| Joining | `activate`, `complete_profile`, `handle_available` |
-| Network | `request_connection`, `respond_connection`, `remove_connection`, `block_member`, `unblock_member`, `report` |
+| Joining | `onboarding_reached`, `finish_onboarding`, `handle_available`, `platform_settings` |
+| Network | `find_people`, `introductions`, `mutual_connections`, `request_connection`, `respond_connection`, `remove_connection`, `block_member`, `unblock_member`, `report` |
 | Messaging | `start_conversation`, `send_message`, `respond_request`, `edit_message`, `delete_message`, `mark_read`, `inbox`, `unread_messages` |
 | Gatherings | `gathering_places`, `invite_to_gathering`, `join_gathering`, `decline_gathering`, `answer_join_request`, `remove_guest`, `cancel_gathering` |
-| Concierge | `concierge_reply`, `cancel_concierge_request`, `respond_proposal` |
+| Feed | `feed` |
+| Concierge (closed) | `concierge_reply`, `cancel_concierge_request`, `respond_proposal` |
+| Own data | `export_my_data`, `note_activity` |
 
 ## Staff functions (`admin.*`, server only)
 
-`whoami`, `overview`, `members`, `member`, `invitation_for`, `invitable`, `record_invitation`, `revoke_invitation`, `set_status`, `reports`, `resolve_report`, `remove_content`, `gatherings`, `cancel_gathering`, `concierge`, `concierge_request`, `concierge_reply`, `concierge_set_status`, `concierge_propose`, `concierge_withdraw`, `concierge_note`, `history`.
+| Area | Functions |
+|---|---|
+| Members and invitations | `members`, `member`, `account_for`, `creatable`, `invitee`, `create_member`, `issue_code`, `revoke_code`, `check_code`, `redeem_code`, `member_email`, `set_status`, `set_role`, `describe_member`, `invitations` |
+| Community | `reports`, `resolve_report`, `remove_content`, `gatherings`, `cancel_gathering`, `announce`, `announcements`, `withdraw_announcement` |
+| Feedback and figures | `feedback`, `update_feedback`, `analytics` |
+| Platform | `settings`, `change_setting`, `operations`, `history` |
+| Concierge | `concierge`, `concierge_request`, `concierge_reply`, `concierge_set_status`, `concierge_propose`, `concierge_withdraw`, `concierge_note` |
+| The server itself | `queue_email`, `email_result`, `email_event`, `claim_updates`, `unsent_announcements`, `push_due`, `push_message`, `push_gone`, `note_auth`, `auth_history`, `recoverable`, `count_error`, `vitals`, `expire`, `departed`, `accounts` |
 
 **Roles.** Each function checks `admin.staff`:
 
@@ -75,7 +91,7 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 | `moderator` | Reports and gatherings |
 | `concierge` | Concierge |
 
-`admin.bootstrap_founder(email)` isn't granted to the app. It's run once by the database owner (see [AUTHENTICATION.md](AUTHENTICATION.md)).
+`admin.bootstrap_founder(email, name)` isn't granted to the app. It's run once by the database owner (see [Opening it](PLATFORM.md#opening-it-step-by-step)).
 
 ## Realtime
 
@@ -83,14 +99,24 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 
 ## Storage
 
-Both buckets are private. Each member uploads only to the folder named after their own user id.
+All four buckets are private. Each member uploads only to the folder named after their own user id.
 
 | Bucket | Limits | Who can read |
 |---|---|---|
 | `avatars` | 5 MB, JPEG, WebP or PNG | Active members |
 | `media` | 8 MB, JPEG, WebP or PNG | Whoever can read the post the photo belongs to |
+| `chat` | 8 MB, JPEG, WebP or PNG | Whoever can read the message the photo belongs to |
+| `feedback` | 8 MB, JPEG, WebP or PNG | The sender, and staff through the server |
 
 Pages show photos through short-lived signed URLs. The browser re-encodes photos to JPEG before uploading, which drops EXIF data, including location.
+
+## What is removed by itself
+
+Once a day `admin.expire()` and the server remove: notifications after 6 months (90 days once read), activity after 400 days, error counts after 90 days, sign-in records, email records and used codes after 12 months, audit entries, closed reports and closed feedback after 24 months, invitations nobody took up after 90 days, and accounts 90 days after their membership was revoked. An account that is erased, by its owner or by the schedule, loses its files first and then everything that hangs on it.
+
+## Backups
+
+Every table is listed in [lib/backup-tables.mjs](../lib/backup-tables.mjs), either as part of the backup or as left out on purpose. A test compares that list with the database, so a new table can’t be forgotten. Passwords aren’t in it, and photos are copied separately: see [Operations](OPERATIONS.md#backups).
 
 ## Types
 
