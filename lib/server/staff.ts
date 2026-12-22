@@ -1,17 +1,18 @@
 import "server-only";
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { after } from "next/server";
 import type postgres from "postgres";
 import type { StaffCommand } from "../review";
 import { alphabet, CODE, showCode } from "../access-code";
-import { access as accessLetter, announcement } from "../emails/letters";
-import { draft, splitName, type Draft, type DraftAnswers } from "../profile-draft";
+import { access as accessLetter, announcement, invitation as invitationLetter } from "../emails/letters";
+import { draft, splitName, type DraftAnswers } from "../profile-draft";
 import { serviceClient } from "./supabase";
 import { platform } from "./platform";
 import { origin } from "./origin";
 import { deliver } from "./push";
-import { accessHash, db } from "./database";
-import { contact } from "./mail";
+import { accessHash, db, inviteHash } from "./database";
+import { contact, post } from "./mail";
+import { mailGaps } from "./config";
 import { sendToMember, type Sent } from "./member-mail";
 import { health } from "./health";
 import { reason } from "./reason";
@@ -69,10 +70,11 @@ function pushSoon() {
 const newCode = () => Array.from({ length: CODE }, () => alphabet[randomInt(alphabet.length)]).join("");
 const until = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Amsterdam" });
 
-export type Invited = { member: string; email: string; code: string; link: string; expires: string; sent: Sent | "no" };
+/** A code for an account made before invitation links: these still work until they run out. */
+export type Coded = { member: string; email: string; code: string; link: string; expires: string; sent: Sent | "no" };
 
 /** Makes a fresh code for an account that hasn't been opened, and emails it when asked. */
-async function sendCode(actor: string, member: string, send: boolean): Promise<Invited> {
+async function sendCode(actor: string, member: string, send: boolean): Promise<Coded> {
   const code = newCode();
   const made = await asStaff(actor, async (sql) => {
     const [{ email }] = await sql`select admin.member_email(${member}) as email`;
@@ -98,42 +100,78 @@ async function sendCode(actor: string, member: string, send: boolean): Promise<I
   return { member, email: made.email, code: showCode(code), link, expires: made.expires, sent };
 }
 
-/** Creates the account for an address and its first code. Nobody can sign in to it until they use that code. */
-async function open(
-  actor: string,
-  who: { app: string | null; email: string; user: string | null; profile: Draft },
-  cohort: string,
-  send: boolean,
-) {
-  const auth = serviceClient().auth.admin;
-  let user = who.user;
-  let fresh = false;
-  if (!user) {
-    /* No password: the only ways in are the code, which sets one, and later a link to this same address. */
-    const { data, error } = await auth.createUser({ email: who.email, email_confirm: true });
-    if (error || !data.user) throw new Error("auth.create");
-    user = data.user.id;
-    fresh = true;
-  }
-  const id = user;
-  try {
-    await asStaff(actor, (sql) => sql`select admin.create_member(${who.app},${id},${sql.json(who.profile)},${cohort})`);
-  } catch (error) {
-    if (fresh) await auth.deleteUser(id).catch(() => console.error("auth.leftover"));
-    throw error;
-  }
-  return sendCode(actor, id, send);
+/* ── Invitation links ── */
+
+/** 32 random bytes: the link itself. Only a keyed hash of it is stored, so it is shown once. */
+const newToken = () => randomBytes(32).toString("base64url");
+type Made = { id: string; name: string; email: string | null; expires_at: string; early: boolean };
+export type Invited = { invitation: string; name: string; email: string | null; link: string; expires: string; sent: Sent | "no" };
+
+/** Inviting needs the secret key on this deployment: accepting makes the account with it. */
+function ready() {
+  if (!platform() || !process.env.SUPABASE_SECRET_KEY) throw new Refused(503, "Invitations aren't set up on this deployment.");
 }
 
-/** Invites someone whose application was approved. */
-export async function invite(actor: string, app: string, cohort: string, send: boolean) {
-  if (!platform() || !process.env.SUPABASE_SECRET_KEY)
-    throw new Refused(503, "Invitations aren't set up on this deployment.");
-  const info = await asStaff(actor, async (sql) => {
-    const [row] = await sql`select admin.creatable(${app}) as i`;
-    return row.i as { email: string; user: string | null; answers: DraftAnswers };
+/** The link for a token just made, emailed when asked and there is an address to send it to. */
+async function deliverLink(actor: string, made: Made, token: string, send: boolean): Promise<Invited> {
+  const link = `${await origin()}/invite/${token}`;
+  let sent: Invited["sent"] = "no";
+  if (send && made.email) {
+    if (mailGaps().length) sent = "off";
+    else {
+      const letter = invitationLetter(
+        { fullName: made.name, link, until: until.format(new Date(made.expires_at)), early: made.early },
+        { contact: contact() },
+      );
+      /* One key per link: the same link is never delivered twice, a new link always is. */
+      const ok = await post(
+        { ...letter, to: made.email, reply: process.env.PRIVACY_EMAIL, tags: { invitation: made.id } },
+        "invitation-" + inviteHash(token).slice(0, 24),
+      );
+      await asStaff(actor, (sql) => sql`select admin.invitation_sent(${made.id},${ok})`);
+      sent = ok ? "sent" : "failed";
+    }
+  }
+  return { invitation: made.id, name: made.name, email: made.email, link, expires: made.expires_at, sent };
+}
+
+/** Invites someone whose application was approved: the link can only be accepted with their address. */
+export async function invite(actor: string, app: string, cohort: string, send: boolean, days?: number) {
+  ready();
+  const token = newToken();
+  const made = await asStaff(actor, async (sql) => {
+    /* Refuses first if the application can't become an account; gives only what a profile starts from. */
+    const [info] = await sql`select admin.creatable(${app}) as i`;
+    const profile = draft((info.i as { answers: DraftAnswers }).answers);
+    const [row] = await sql`select admin.make_invitation(${inviteHash(token)},${app},'',null,${cohort},
+      ${send ? "email" : "link"},${days ?? null},${sql.json(profile)}) as m`;
+    return row.m as Made;
   });
-  return open(actor, { app, email: info.email, user: info.user, profile: draft(info.answers) }, cohort, send);
+  return deliverLink(actor, made, token, send);
+}
+
+/** A link for someone who didn't apply, with or without their name and address. */
+async function invitePerson(actor: string, c: { name: string; email: string; cohort: string; send: boolean; days?: number }) {
+  ready();
+  const token = newToken();
+  const email = c.email.trim().toLowerCase();
+  const made = await asStaff(actor, async (sql) => {
+    const [row] = await sql`select admin.make_invitation(${inviteHash(token)},null,${c.name},${email || null},${c.cohort},
+      ${c.send ? "email" : "link"},${c.days ?? null},${sql.json(c.name ? splitName(c.name) : {})}) as m`;
+    return row.m as Made;
+  });
+  return deliverLink(actor, made, token, c.send);
+}
+
+/** A new link for an invitation nobody has used. The one before it stops working. */
+async function renewLink(actor: string, invitation: string, send: boolean, days?: number) {
+  ready();
+  const token = newToken();
+  const made = await asStaff(actor, async (sql) => {
+    const [row] = await sql`select admin.renew_invitation(${invitation},${inviteHash(token)},${days ?? null}) as m`;
+    return row.m as Made;
+  });
+  return deliverLink(actor, made, token, send);
 }
 
 /** Emails announcements to members who asked for news, a few at a time so the provider keeps up. */
@@ -178,13 +216,16 @@ async function run(actor: string, c: StaffCommand): Promise<Result> {
     case "invitations":
       return ok(await value((sql) => sql`select admin.invitations() as v`));
     case "invite":
-      return ok(await invite(actor, c.id, c.cohort, c.send));
-    case "invite-person": {
-      if (!process.env.SUPABASE_SECRET_KEY) throw new Refused(503, "Invitations aren't set up on this deployment.");
-      const email = c.email.toLowerCase();
-      const found = (await value((sql) => sql`select admin.invitee(${email}) as v`)) as { user: string | null };
-      return ok(await open(actor, { app: null, email, user: found.user, profile: splitName(c.name) }, c.cohort, c.send));
-    }
+      return ok(await invite(actor, c.id, c.cohort, c.send, c.days));
+    case "invite-person":
+      return ok(await invitePerson(actor, c));
+    case "invitation-for":
+      return ok({ invitation: await value((sql) => sql`select admin.invitation_for(${c.id}) as v`) });
+    case "renew-invitation":
+      return ok(await renewLink(actor, c.invitation, c.send, c.days));
+    case "revoke-invitation":
+      await value((sql) => sql`select admin.revoke_invitation(${c.invitation}) as v`);
+      return ok();
     case "reissue":
       return ok(await sendCode(actor, c.member, c.send));
     case "withdraw-code":

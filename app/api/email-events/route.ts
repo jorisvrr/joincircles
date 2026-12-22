@@ -24,6 +24,7 @@ const event = z.object({
         round: z.string().regex(/^\d{1,3}$/),
       }),
       z.object({ member_email: z.uuid() }),
+      z.object({ invitation: z.uuid() }),
     ]),
   }),
 });
@@ -62,6 +63,10 @@ export async function POST(request: Request) {
   if (!ready()) return reply(503);
   const tags = parsed.data.data.tags;
   try {
+    if ("invitation" in tags) {
+      if (platform()) await db()`select admin.invitation_email_event(${tags.invitation},${reports[parsed.data.type]})`;
+      return reply(200);
+    }
     if ("member_email" in tags) {
       if (platform()) await db()`select admin.email_event(${tags.member_email},${reports[parsed.data.type]})`;
       return reply(200);

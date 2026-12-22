@@ -42,7 +42,7 @@ function address(headers: Headers) {
 /** At most eight attempts per 15 minutes from one address, or more where people share one. */
 export async function allowed(
   headers: Headers,
-  action: "application" | "login" | "member" | "join" | "reset",
+  action: "application" | "login" | "member" | "join" | "reset" | "invite",
   ceiling = 8,
 ) {
   const [row] =
@@ -51,7 +51,7 @@ export async function allowed(
 }
 /** The same limit for one account, however many addresses the attempts come from. */
 export async function allowedFor(
-  action: "account" | "code" | "member-account" | "join-account" | "reset-account",
+  action: "account" | "code" | "member-account" | "join-account" | "reset-account" | "invite-account",
   who: string,
   ceiling: number,
 ) {
@@ -64,6 +64,11 @@ export const origins = (headers: Headers) => keyed("source:" + address(headers))
 /** An access code as it is stored: keyed, and tied to the address it was sent to. */
 export const accessHash = (email: string, code: string) =>
   keyed("access:" + email.trim().toLowerCase() + ":" + code);
+/** An invitation link's token as it is stored. Without the server's key it can't be turned back into a link. */
+export const inviteHash = (token: string) => keyed("invite:" + token);
+/** A code sent to confirm an address for one invitation: tied to that invitation and that address. */
+export const claimHash = (invitation: string, email: string, code: string) =>
+  keyed("claim:" + invitation + ":" + email.trim().toLowerCase() + ":" + code);
 /** Writes a refusal to the audit log. The source is a short keyed code, never the address itself. */
 export async function refused(
   what: "signin.refused" | "signin.limited" | "code.refused" | "access.denied",

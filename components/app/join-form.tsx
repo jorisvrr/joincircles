@@ -24,7 +24,7 @@ function useFragment() {
   return values;
 }
 
-function Password({ label = "Choose a password" }: { label?: string }) {
+export function Password({ label = "Choose a password" }: { label?: string }) {
   const [shown, setShown] = useState(false);
   return (
     <label className="field">
