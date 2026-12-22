@@ -28,6 +28,10 @@ export async function proxy(request: NextRequest) {
     },
   });
   await supabase.auth.getClaims().catch(() => null);
-  response.headers.set("Cache-Control", "private, no-store");
+  /* Photos keep their own long, private caching (app/app/photo); every other page is never stored. */
+  if (!pathname.startsWith("/app/photo/")) response.headers.set("Cache-Control", "private, no-store");
+  /* After signing out or leaving, the photos this browser kept for the account are cleared. */
+  const params = request.nextUrl.searchParams;
+  if (pathname === "/app" && (params.has("signed") || params.has("deleted"))) response.headers.set("Clear-Site-Data", '"cache"');
   return response;
 }

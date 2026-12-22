@@ -1,9 +1,10 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Empty, PersonRow } from "@/components/app/blocks";
 import { Icon } from "@/components/app/icons";
 import { NetworkHead } from "@/components/app/network-head";
 import { requireMember, type Viewer } from "@/lib/server/viewer";
-import { common, displayName, people, type Person } from "@/lib/server/data";
+import { common, displayName, people, verifiedOf, type Person } from "@/lib/server/data";
 import { communities, communityName, industries, interests } from "@/lib/platform";
 import { countries, type CountryCode } from "@/lib/countries";
 
@@ -109,15 +110,15 @@ export default async function Members({ searchParams }: { searchParams: Promise<
             </label>
             <div className="btn-row">
               <button className="btn primary small">Show members</button>
-              {filtered && <a className="btn small" href="/app/network/members">Clear</a>}
+              {filtered && <Link className="btn small" href="/app/network/members">Clear</Link>}
             </div>
           </div>
         </details>
       </form>
       <nav className="chips scroll" aria-label="Communities">
-        <a className="chip tag" href={link({ community: "" })} aria-current={!f.community ? "page" : undefined}>Everyone</a>
+        <Link className="chip tag" href={link({ community: "" })} aria-current={!f.community ? "page" : undefined}>Everyone</Link>
         {[...new Set([...(f.community ? [f.community] : []), ...quick, ...communities.flatMap(([, , l]) => l.map(([slug]) => slug as string))])].map((slug) => (
-          <a key={slug} className="chip tag" href={link({ community: slug })} aria-current={f.community === slug ? "page" : undefined}>{communityName[slug]}</a>
+          <Link key={slug} className="chip tag" href={link({ community: slug })} aria-current={f.community === slug ? "page" : undefined}>{communityName[slug]}</Link>
         ))}
       </nav>
       {list.length ? (
@@ -125,14 +126,14 @@ export default async function Members({ searchParams }: { searchParams: Promise<
           <ul className="list" style={{ "--inset": "72px" } as React.CSSProperties}>
             {list.map(({ p, mutual }) => (
               <li key={p.id}>
-                <PersonRow href={"/app/people/" + p.handle} name={displayName(p)} sub={why(p, mutual, v)} avatar={p.avatar} founder={p.designation === "founder"} />
+                <PersonRow href={"/app/people/" + p.handle} name={displayName(p)} sub={why(p, mutual, v)} avatar={p.avatar} designation={p.designation} verified={verifiedOf(p)} />
               </li>
             ))}
           </ul>
           <p className="list-foot">In alphabetical order. Nobody is ranked.</p>
           {data.length > 30 && last && (
             <p style={{ textAlign: "center" }}>
-              <a className="btn" href={link({ after: last.full_name ?? "", from: last.id! })}>More members</a>
+              <Link className="btn" href={link({ after: last.full_name ?? "", from: last.id! })}>More members</Link>
             </p>
           )}
         </>

@@ -1,13 +1,14 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Resting } from "@/components/app/blocks";
+import { Marks, Resting } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { ReportButton } from "@/components/app/interactive";
 import { Thread, type Message } from "@/components/app/thread";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
-import { displayName, people } from "@/lib/server/data";
+import { displayName, people, verifiedOf } from "@/lib/server/data";
 import { answerRequest, block, setConversation } from "@/lib/actions/member";
 
 export const metadata: Metadata = { title: "Conversation" };
@@ -17,7 +18,16 @@ export default async function Conversation({ params }: { params: Promise<{ id: s
   const v = await requireMember("/app/messages/" + id);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   if (!v.settings.messaging) return <Resting title="Conversation" icon="messages">Messages are switched off just now. Your conversations are safe.</Resting>;
-  const { data: members } = await v.supabase.from("conversation_members").select("member_id, state, last_read_at, muted, archived").eq("conversation_id", id);
+  /* Both at once: the database only returns messages from a conversation this member is in. */
+  const [{ data: members }, { data: rows }] = await Promise.all([
+    v.supabase.from("conversation_members").select("member_id, state, last_read_at, muted, archived").eq("conversation_id", id),
+    v.supabase
+      .from("messages")
+      .select("id, sender, body, created_at, edited_at, deleted_at, client_id, media_path")
+      .eq("conversation_id", id)
+      .order("created_at", { ascending: false })
+      .limit(40),
+  ]);
   const mine = members?.find((m) => m.member_id === v.id);
   const theirs = members?.find((m) => m.member_id !== v.id);
   if (!mine || !theirs) notFound();
@@ -25,30 +35,24 @@ export default async function Conversation({ params }: { params: Promise<{ id: s
   // A member who is suspended or has left can't be seen, but the history stays readable, closed.
   const other = who.get(theirs.member_id);
   const name = other ? displayName(other) : "Member unavailable";
-  const { data: rows } = await v.supabase
-    .from("messages")
-    .select("id, sender, body, created_at, edited_at, deleted_at, client_id, media_path")
-    .eq("conversation_id", id)
-    .order("created_at", { ascending: false })
-    .limit(40);
   const messages = (rows ?? []).reverse() as Message[];
   const declined = theirs.state === "declined";
   return (
     <div className="page">
       <div className="bar">
-        <a className="back" href="/app/messages"><Icon name="back" />Messages</a>
+        <Link className="back" href="/app/messages"><Icon name="back" />Messages</Link>
         {other ? (
-          <a className="center" href={"/app/people/" + other.handle} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Link className="center" href={"/app/people/" + other.handle} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
             <Avatar name={name} src={other.avatar} size={30} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
-          </a>
+            <span className="who" style={{ minWidth: 0 }}><span className="text">{name}</span><Marks designation={other.designation} verified={verifiedOf(other)} /></span>
+          </Link>
         ) : (
           <span className="center secondary">{name}</span>
         )}
         {other && <details className="menu">
           <summary className="round" aria-label="Conversation options"><Icon name="more" /></summary>
           <div className="sheet">
-            <a href={"/app/people/" + other.handle}>View profile</a>
+            <Link href={"/app/people/" + other.handle}>View profile</Link>
             <ActionButton className="" action={setConversation.bind(null, id, { muted: !mine.muted })}>{mine.muted ? "Unmute" : "Mute"}</ActionButton>
             <ActionButton className="" action={setConversation.bind(null, id, { archived: !mine.archived })}>{mine.archived ? "Move to inbox" : "Archive"}</ActionButton>
             <ReportButton kind="member" target={other.id!} subject={other.id!} />

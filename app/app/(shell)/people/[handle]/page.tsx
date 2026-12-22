@@ -1,13 +1,14 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Founder, PostCard } from "@/components/app/blocks";
+import { Marks, PostCard } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { ReportButton } from "@/components/app/interactive";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
 import { feed } from "@/lib/server/feed";
-import { ago, common, displayName, people, personFields, signed, when } from "@/lib/server/data";
+import { ago, common, displayName, people, personFields, signed, verifiedOf, when } from "@/lib/server/data";
 import { answerConnection, block, connect, disconnect } from "@/lib/actions/member";
 import { communityName, linkKinds, openTo } from "@/lib/platform";
 
@@ -21,7 +22,7 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
   const { data: p } = await v.supabase.from("people").select(personFields).eq("handle", handle).maybeSingle();
   if (!p?.id) notFound();
   const self = p.id === v.id;
-  const [{ data: link }, avatar, { posts, known }, { data: hosting }, { data: both }] = await Promise.all([
+  const [{ data: link }, avatar, { posts, known }, { data: hosting }, { data: both }, , partner] = await Promise.all([
     self
       ? Promise.resolve({ data: null })
       : v.supabase.from("connections").select("requester, addressee, status").or(`requester.eq.${p.id},addressee.eq.${p.id}`).maybeSingle(),
@@ -32,7 +33,13 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
       : Promise.resolve({ data: [] as { id: string; title: string; starts_at: string; area: string }[] }),
     self ? Promise.resolve({ data: null }) : v.supabase.rpc("mutual_connections", { other: p.id }),
     self ? null : v.supabase.rpc("note_activity", { what: "profile" }),
+    p.designation === "affiliate"
+      ? v.supabase.from("affiliate_profiles").select("organisation, services, expertise, places, website, offer").eq("member_id", p.id).maybeSingle()
+      : null,
   ]);
+  const a = partner?.data;
+  const site = a?.website ? URL.parse(a.website) : null;
+  const showsAffiliate = !!a && !!(a.organisation || a.services || a.expertise.length || a.places || site || a.offer);
   const mutual = [...(await people(v, both ?? [])).values()];
   const relation = self ? "self" : link?.status === "accepted" ? "connected" : link?.status === "pending" ? (link.requester === v.id ? "requested" : "incoming") : "none";
   const shared = {
@@ -47,7 +54,7 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
   return (
     <div className="page">
       <div className="bar">
-        <a className="back" href="/app/network/members"><Icon name="back" />Members</a>
+        <Link className="back" href="/app/network/members"><Icon name="back" />Members</Link>
         {!self && (
           <details className="menu">
             <summary className="round" aria-label="More"><Icon name="more" /></summary>
@@ -65,26 +72,43 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
           </details>
         )}
       </div>
-      <header className="profile-head">
-        <Avatar name={name} src={avatar.get(p.avatar_path ?? "")} size={104} />
-        <h1>{name}{p.designation === "founder" && <Founder />}</h1>
-        <span className="handle">@{p.handle}{p.pronouns ? " · " + p.pronouns : ""}</span>
-        <span>{[p.headline, p.company].filter(Boolean).join(", ")}</span>
-        {p.city && <span className="secondary">{[p.city, p.country].filter(Boolean).join(", ")}</span>}
-        <div className="btn-row" style={{ justifyContent: "center", marginTop: 10 }}>
-          {self && <a className="btn primary" href="/app/account/profile">Edit profile</a>}
-          {relation === "connected" && <a className="btn primary" href={"/app/messages/new?to=" + p.handle}><Icon name="messages" />Message</a>}
+      <header className="profile">
+        <div className="cover" aria-hidden="true" />
+        <div className="top">
+          <Avatar name={name} src={avatar.get(p.avatar_path ?? "")} size={88} />
+        </div>
+        <h1 className="who">{name}<Marks designation={p.designation} verified={verifiedOf(p)} tip /></h1>
+        <p className="handle">@{p.handle}{p.pronouns ? " · " + p.pronouns : ""}</p>
+        {(p.headline || p.company) && <p className="headline">{[p.headline, p.company].filter(Boolean).join(" at ")}</p>}
+        <p className="facts">
+          {[p.city && [p.city, p.country].filter(Boolean).join(", "), "Member since " + (p.joined_at ? since.format(new Date(p.joined_at)) : "recently")].filter(Boolean).join(" · ")}
+        </p>
+        {mutual.length > 0 && (
+          <p className="known">
+            <span className="stack-faces" aria-hidden="true">{mutual.slice(0, 3).map((m) => <Avatar key={m.id} name={displayName(m)} src={m.avatar} size={22} />)}</span>
+            You both know {mutual.slice(0, 2).map((m) => m.first_name || displayName(m)).join(" and ")}
+            {mutual.length > 2 ? ` and ${mutual.length - 2} other${mutual.length === 3 ? "" : "s"}` : ""}
+          </p>
+        )}
+        <div className="profile-actions">
+          {self && <Link className="btn primary" href="/app/account/profile">Edit profile</Link>}
+          {relation === "connected" && (
+            <>
+              <Link className="btn primary" href={"/app/messages/new?to=" + p.handle}><Icon name="messages" />Message</Link>
+              <span className="btn ghost" aria-disabled="true"><Icon name="check" />Connected</span>
+            </>
+          )}
           {relation === "none" && (
             <>
               <ActionButton className="btn primary" action={connect.bind(null, p.id, "")}>Connect</ActionButton>
-              <a className="btn" href={"/app/messages/new?to=" + p.handle}>Message</a>
+              <Link className="btn ghost" href={"/app/messages/new?to=" + p.handle}>Message</Link>
             </>
           )}
-          {relation === "requested" && <span className="pill">Requested</span>}
+          {relation === "requested" && <span className="btn ghost" aria-disabled="true">Requested</span>}
           {relation === "incoming" && (
             <>
               <ActionButton className="btn primary" action={answerConnection.bind(null, p.id, true)}>Accept</ActionButton>
-              <ActionButton className="btn" action={answerConnection.bind(null, p.id, false)}>Decline</ActionButton>
+              <ActionButton className="btn ghost" action={answerConnection.bind(null, p.id, false)}>Decline</ActionButton>
             </>
           )}
         </div>
@@ -93,29 +117,17 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
       {self && <p className="notice">This is how members see your profile. Sections you've kept for connections or only yourself are hidden from others.</p>}
 
       {!self && inCommon.length > 0 && (
-        <section className="card section">
-          <h2 className="title3">In common</h2>
-          <ul style={{ margin: "8px 0 0", paddingLeft: 20 }}>{inCommon.map((l) => <li key={l}>{l}</li>)}</ul>
+        <section className="section" aria-labelledby="common">
+          <div className="section-head"><h2 id="common">In common</h2></div>
+          <div className="tags">{inCommon.map((l) => <span key={l} className="tag shared">{l}</span>)}</div>
         </section>
       )}
 
-      {mutual.length > 0 && (
-        <section className="section" aria-labelledby="mutual">
-          <div className="section-head"><h2 id="mutual">You both know</h2></div>
-          <ul className="faces">
-            {mutual.slice(0, 20).map((m) => (
-              <li key={m.id}>
-                <a href={"/app/people/" + m.handle}><Avatar name={displayName(m)} src={m.avatar} size={60} /><span>{m.first_name || displayName(m)}</span></a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="card section">
-        <dl className="kv" style={{ margin: 0 }}>
+      <section className="section" aria-labelledby="about">
+        <div className="section-head"><h2 id="about">About</h2></div>
+        <dl className="kv card" style={{ margin: 0 }}>
           {p.currently && (<><dt>Current project</dt><dd>{p.currently}</dd></>)}
-          {p.bio && (<><dt>About</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.bio}</dd></>)}
+          {p.bio && (<><dt className="sr-only">About</dt><dd className="bio">{p.bio}</dd></>)}
           {p.looking_for && (<><dt>Looking for</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.looking_for}</dd></>)}
           {!!p.specialties?.length && (
             <><dt>Specialties</dt><dd><span className="tags">{p.specialties.map((s) => <span key={s} className="tag">{s}</span>)}</span></dd></>
@@ -139,16 +151,31 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
               ))}
             </dd></>
           )}
-          <dt>Member since</dt><dd>{p.joined_at ? since.format(new Date(p.joined_at)) : "Recently"}</dd>
         </dl>
       </section>
+
+      {showsAffiliate && a && (
+        <section className="section" aria-labelledby="affiliate">
+          <div className="section-head"><h2 id="affiliate">As a Circles Affiliate</h2></div>
+          <dl className="kv card" style={{ margin: 0 }}>
+            {a.organisation && (<><dt>Organisation</dt><dd>{a.organisation}</dd></>)}
+            {a.offer && (<><dt>For Circles members</dt><dd style={{ whiteSpace: "pre-wrap" }}>{a.offer}</dd></>)}
+            {a.services && (<><dt>Services</dt><dd style={{ whiteSpace: "pre-wrap" }}>{a.services}</dd></>)}
+            {!!a.expertise.length && (
+              <><dt>Expertise</dt><dd><span className="tags">{a.expertise.map((e) => <span key={e} className="tag">{e}</span>)}</span></dd></>
+            )}
+            {a.places && (<><dt>Works in</dt><dd>{a.places}</dd></>)}
+            {site && (<><dt>Website</dt><dd><a className="link" href={site.href} rel="noreferrer nofollow" target="_blank">{site.hostname.replace(/^www\./, "")}</a></dd></>)}
+          </dl>
+        </section>
+      )}
 
       {!!hosting?.length && (
         <section className="section">
           <div className="section-head"><h2>Hosting</h2></div>
           <ul className="list">
             {hosting.map((g) => (
-              <li key={g.id}><a className="row" href={"/app/gatherings/" + g.id}><span className="grow"><span className="name serif" style={{ display: "block", fontSize: 19 }}>{g.title}</span><span className="sub" style={{ display: "block" }}>{[when(g.starts_at), g.area].filter(Boolean).join(" · ")}</span></span><span className="chev"><Icon name="chevron" /></span></a></li>
+              <li key={g.id}><Link className="row" href={"/app/gatherings/" + g.id}><span className="grow"><span className="name serif" style={{ display: "block", fontSize: 17 }}>{g.title}</span><span className="sub" style={{ display: "block" }}>{[when(g.starts_at), g.area].filter(Boolean).join(" · ")}</span></span><span className="chev"><Icon name="chevron" /></span></Link></li>
             ))}
           </ul>
         </section>
@@ -156,7 +183,7 @@ export default async function Profile({ params }: { params: Promise<{ handle: st
 
       {v.settings.feed && <section className="section">
         <div className="section-head"><h2>Posts</h2></div>
-        {posts.length ? posts.map((post) => <PostCard key={post.id} post={post} me={v.id} known={known} when={ago(post.created_at)} />) : <p className="card secondary">No posts you can see yet.</p>}
+        {posts.length ? <div className="feed">{posts.map((post) => <PostCard key={post.id} post={post} me={v.id} known={known} when={ago(post.created_at)} />)}</div> : <p className="card secondary">No posts you can see yet.</p>}
       </section>}
     </div>
   );

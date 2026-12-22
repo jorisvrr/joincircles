@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Head } from "@/components/app/blocks";
 import { Icon, type IconName } from "@/components/app/icons";
@@ -28,11 +29,11 @@ export default async function Concierge() {
   const closed = (requests ?? []).filter((r) => ["completed", "cancelled"].includes(r.status));
   const Row = ({ r }: { r: NonNullable<typeof requests>[number] }) => (
     <li>
-      <a className="row" href={"/app/concierge/" + r.id}>
+      <Link className="row" href={"/app/concierge/" + r.id}>
         <span className="round" style={{ width: 40, height: 40, background: "var(--accent-tint)", color: "var(--accent)" }}><Icon name={icons[r.category]} /></span>
         <span className="grow"><span className="name" style={{ display: "block" }}>{r.title}</span><span className="sub" style={{ display: "block" }}>{conciergeCategories[r.category as keyof typeof conciergeCategories]} · {ago(r.updated_at)}</span></span>
         <span className={"pill" + (r.status === "awaiting_member" ? " accent" : r.status === "confirmed" ? " good" : "")}>{conciergeStatus[r.status as keyof typeof conciergeStatus]}</span>
-      </a>
+      </Link>
     </li>
   );
   return (
@@ -43,10 +44,10 @@ export default async function Concierge() {
         <h2>What can we arrange for you?</h2>
         <nav className="services" aria-label="Ask about">
           {Object.entries(conciergeCategories).map(([key, label]) => (
-            <a key={key} href={"/app/concierge/new?category=" + key}>
+            <Link key={key} href={"/app/concierge/new?category=" + key}>
               <span className="icon"><Icon name={icons[key]} /></span>
               {label}
-            </a>
+            </Link>
           ))}
         </nav>
       </section>

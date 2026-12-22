@@ -1,15 +1,16 @@
 "use server";
 // Signing in, joining, passwords and leaving. Everything here runs before, or decides, who someone is.
+import { go } from "@/lib/server/fresh";
 import { after } from "next/server";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { memberClient, serviceClient } from "@/lib/server/supabase";
 import { platform } from "@/lib/server/platform";
-import { requireMember, viewer } from "@/lib/server/viewer";
+import { requireMember } from "@/lib/server/viewer";
 import { accessHash, allowed, allowedFor, db, origins } from "@/lib/server/database";
 import { origin } from "@/lib/server/origin";
+import { note } from "@/lib/server/note";
 import { contact } from "@/lib/server/mail";
 import { sendToMember } from "@/lib/server/member-mail";
 import { eraseMember } from "@/lib/server/leave";
@@ -27,10 +28,6 @@ const later = { error: "That didn't work just now. Try again in a moment." };
 const enough = { error: "Too many attempts. Wait fifteen minutes and try again." };
 const RESET_MINUTES = 60;
 
-/** Adds to the security record. Never in the way of what someone is doing. */
-async function note(what: string, who: string, h: Headers) {
-  await db()`select admin.note_auth(${what},${who},${origins(h)})`.catch(() => console.error("security.not_recorded"));
-}
 /** A client that is nobody's session: for checking a password or a link. */
 function stranger() {
   const { url, key } = platform()!;
@@ -71,7 +68,7 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     return { error: "That email and password don't match a membership." };
   }
   await note("signin", data.user.id, h);
-  redirect(safeNext(form.get("next")));
+  go(safeNext(form.get("next")));
 }
 
 /**
@@ -114,21 +111,9 @@ export async function join(_: FormState, form: FormData): Promise<FormState> {
   }
   const supabase = await memberClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password: field(form, "password") });
-  redirect(error ? "/app?joined=1" : "/app/welcome");
+  go(error ? "/app?joined=1" : "/app/welcome");
 }
 
-export async function signOut() {
-  if (platform()) await (await memberClient()).auth.signOut({ scope: "local" });
-  redirect("/app?signed=out");
-}
-
-export async function signOutEverywhere() {
-  const v = await viewer();
-  if (!v) redirect("/app");
-  await v.supabase.auth.signOut({ scope: "global" });
-  await note("signout.everywhere", v.id, await headers());
-  redirect("/app?signed=everywhere");
-}
 
 /** Emails a link to choose a new password. The answer is the same, and as fast, for any address. */
 export async function requestReset(_: FormState, form: FormData): Promise<FormState> {
@@ -183,7 +168,7 @@ export async function setNewPassword(_: FormState, form: FormData): Promise<Form
   const { data, error } = await stranger().auth.verifyOtp({ token_hash: token, type: "recovery" });
   if (error || !data.user?.email) return expired;
   if (!(await replacePassword(data.user.id, data.user.email, field(form, "password"), h))) return later;
-  redirect("/app/today");
+  go("/app/today");
 }
 
 export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
@@ -217,5 +202,5 @@ export async function deleteAccount(_: FormState, form: FormData): Promise<FormS
   }
   await note("account.deleted", v.id, h);
   await v.supabase.auth.signOut({ scope: "local" }).catch(() => {});
-  redirect("/app?deleted=1");
+  go("/app?deleted=1");
 }

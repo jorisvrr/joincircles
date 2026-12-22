@@ -11,7 +11,12 @@ const room = /^[a-z0-9-]{12,64}$/.test(process.env.REVIEW_PATH ?? "")
 const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
-  experimental: { serverActions: { bodySizeLimit: "64kb" } },
+  experimental: {
+    serverActions: { bodySizeLimit: "64kb" },
+    /* Pages a member has just seen open again at once from memory, and are fetched again after 30 s.
+       Anything they change, and new activity arriving live, refreshes them straight away. */
+    staleTimes: { dynamic: 30, static: 180 },
+  },
   async headers() {
     return [
       {
@@ -41,7 +46,7 @@ const config: NextConfig = {
               "object-src 'none'",
               "worker-src 'self'",
               "manifest-src 'self'",
-              /* Member photos are private Storage objects served through signed URLs. */
+              /* Member photos come from our own address (app/app/photo); staff screenshots use signed Storage URLs. */
               `img-src 'self' data: blob: ${supabase}`.trim(),
               "style-src 'self' 'unsafe-inline'",
               "script-src 'self' 'unsafe-inline'" + (dev ? " 'unsafe-eval'" : ""),

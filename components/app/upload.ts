@@ -43,10 +43,28 @@ export function usePhotos(bucket: "media" | "chat" | "feedback", most: number) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** Photos chosen, dropped or pasted: each is prepared and uploaded in turn. */
+  async function add(chosen: File[]) {
+    chosen = chosen.filter((f) => f.type.startsWith("image/"));
+    if (!chosen.length) return;
+    setError(chosen.length > most - photos.length ? `Up to ${most} photos. The rest were left out.` : "");
+    setBusy(true);
+    for (const file of chosen.slice(0, most - photos.length)) {
+      try {
+        const photo = await upload(file);
+        setPhotos((list) => [...list, photo]);
+      } catch (problem) {
+        setError((problem as Error).message);
+        break;
+      }
+    }
+    setBusy(false);
+  }
   return {
     photos,
     busy,
     error,
+    add,
     full: photos.length >= most,
     choose: () => input.current?.click(),
     /** After sending: the photos now belong to what was sent. */
@@ -57,6 +75,17 @@ export function usePhotos(bucket: "media" | "chat" | "feedback", most: number) {
       URL.revokeObjectURL(photo.preview);
       void live?.client.storage.from(bucket).remove([photo.path]);
     },
+    /** Moves a photo one place earlier (-1) or later (+1). */
+    move(photo: Photo, by: -1 | 1) {
+      setPhotos((list) => {
+        const at = list.indexOf(photo);
+        const to = at + by;
+        if (at < 0 || to < 0 || to >= list.length) return list;
+        const next = [...list];
+        [next[at], next[to]] = [next[to], next[at]];
+        return next;
+      });
+    },
     field: {
       ref: input,
       type: "file",
@@ -66,19 +95,7 @@ export function usePhotos(bucket: "media" | "chat" | "feedback", most: number) {
       onChange: async (e: React.ChangeEvent<HTMLInputElement>) => {
         const chosen = [...(e.target.files ?? [])];
         e.target.value = "";
-        if (!chosen.length) return;
-        setError(chosen.length > most - photos.length ? `Up to ${most} photos. The rest were left out.` : "");
-        setBusy(true);
-        for (const file of chosen.slice(0, most - photos.length)) {
-          try {
-            const photo = await upload(file);
-            setPhotos((list) => [...list, photo]);
-          } catch (problem) {
-            setError((problem as Error).message);
-            break;
-          }
-        }
-        setBusy(false);
+        await add(chosen);
       },
     } as const,
   };

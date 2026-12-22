@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/app/icons";
@@ -16,7 +17,7 @@ export default async function Announcement({ params }: { params: Promise<{ id: s
   await v.supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("link", "/app/announcements/" + id).is("read_at", null);
   return (
     <article className="page">
-      <a className="back" href="/app/today"><Icon name="back" />Today</a>
+      <Link className="back" href="/app/today"><Icon name="back" />Today</Link>
       <p className="eyebrow" style={{ marginTop: 16 }}>From Circles</p>
       <h1 className="gathering-title">{data.title}</h1>
       <p className="footnote">{longWhen(data.created_at)}</p>

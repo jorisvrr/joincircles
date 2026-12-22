@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Empty, Head } from "@/components/app/blocks";
 import { ActionButton } from "@/components/app/form";
@@ -33,21 +34,21 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
   ].sort((a, b) => (a.at ?? "9").localeCompare(b.at ?? "9") * (past ? -1 : 1));
   return (
     <div className="page">
-      <Head title="Plans" actions={<a className="round" href="/app/plans/new" aria-label="Add a plan"><Icon name="plus" /></a>} />
+      <Head title="Plans" actions={<Link className="round" href="/app/plans/new" aria-label="Add a plan"><Icon name="plus" /></Link>} />
       {params.added && <p className="notice success">Added to your plans.</p>}
       <nav className="segmented" aria-label="Plans">
-        <a href="/app/plans" aria-current={!past ? "page" : undefined}>Upcoming</a>
-        <a href="/app/plans?view=past" aria-current={past ? "page" : undefined}>Past</a>
+        <Link href="/app/plans" aria-current={!past ? "page" : undefined}>Upcoming</Link>
+        <Link href="/app/plans?view=past" aria-current={past ? "page" : undefined}>Past</Link>
       </nav>
       {items.length ? (
         <ul className="list">
           {items.map((i) => (
             <li key={i.id} id={i.id}>
               <div className="row">
-                <a className="grow" href={i.href ?? "#" + i.id}>
+                <Link className="grow" href={i.href ?? "#" + i.id}>
                   <span className="name" style={{ display: "block" }}>{i.title}</span>
                   <span className="sub" style={{ display: "block" }}>{[i.at ? when(i.at) : "No date", i.sub].join(" · ")}</span>
-                </a>
+                </Link>
                 <span className={"pill" + (i.pill === "Confirmed" || i.pill === "Attending" ? " good" : "")}>{i.pill}</span>
                 {i.plan?.removable && <ActionButton className="btn plain small" action={deletePlan.bind(null, i.plan.id)} confirm="Remove this plan?">Remove</ActionButton>}
               </div>
@@ -55,7 +56,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           ))}
         </ul>
       ) : (
-        <Empty icon="plans" title={past ? "Nothing in the past yet" : "No plans yet"} action={!past && <a className="btn primary" href="/app/plans/new">Add a plan</a>}>
+        <Empty icon="plans" title={past ? "Nothing in the past yet" : "No plans yet"} action={!past && <Link className="btn primary" href="/app/plans/new">Add a plan</Link>}>
           Gatherings you're going to and plans you add yourself are kept here.
         </Empty>
       )}

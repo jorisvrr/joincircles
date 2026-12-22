@@ -1,6 +1,6 @@
 import "server-only";
 import type { CommentView, PostView } from "@/components/app/blocks";
-import { displayName, people, signed } from "./data";
+import { displayName, people, signed, verifiedOf } from "./data";
 import type { Viewer } from "./viewer";
 
 export const scopes = ["all", "connections", "near", "saved"] as const;
@@ -82,7 +82,8 @@ export async function feed(
       authorHandle: a.handle,
       authorHeadline: a.headline ?? "",
       authorAvatar: a.avatar ?? undefined,
-      founder: a.designation === "founder",
+      designation: a.designation,
+      verified: verifiedOf(a),
       saved: kept.has(p.id),
       myReaction: myReaction.get(p.id) ?? null,
       reactedBy: (reacted.data ?? []).filter((r) => r.post_id === p.id).map((r) => displayName(reactors.get(r.member_id))),
@@ -107,7 +108,8 @@ export async function conversation(v: Viewer, post: string) {
     const a = authors.get(c.author);
     return a
       ? [{ id: c.id, parent: c.parent_id, author: c.author, body: c.body, created_at: c.created_at, edited_at: c.edited_at,
-          authorName: displayName(a), authorHandle: a.handle, authorAvatar: a.avatar ?? undefined, replies: [] }]
+          authorName: displayName(a), authorHandle: a.handle, authorAvatar: a.avatar ?? undefined,
+          designation: a.designation, verified: verifiedOf(a), replies: [] }]
       : [];
   });
   const byId = new Map(views.map((c) => [c.id, c]));

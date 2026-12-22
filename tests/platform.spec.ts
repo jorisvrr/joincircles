@@ -151,6 +151,8 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
         await expect(visitor).toHaveURL(/\/app\?next=/);
       }
       expect((await visitor.request.get("/app/session")).status()).toBe(403);
+      // Another site can't sign anyone out.
+      expect((await visitor.request.post("/app/session", { headers: { origin: "https://elsewhere.example", "sec-fetch-site": "cross-site" }, maxRedirects: 0 })).status()).toBe(403);
       expect(await visitor.evaluate(() => fetch("/app/session").then((r) => r.status))).toBe(401);
       expect(await (await visitor.request.get("/manifest.webmanifest")).json()).toMatchObject({ start_url: "/app/today", scope: "/app", display: "standalone" });
       await visitor.goto("/");
@@ -255,6 +257,7 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await check(a, "welcome-photo");
       await a.getByRole("button", { name: "Later" }).click();
       await expect(a.getByText("You're signed out.")).toBeVisible();
+      expect((await a.context().cookies()).filter((c) => c.name.includes("auth-token"))).toEqual([]);
       // Not finished, so there is no way in yet, only back to where Ada was.
       await signIn(a, ada.email);
       await expect(a).toHaveURL(/\/app\/welcome/);
@@ -443,7 +446,10 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await b.getByRole("button", { name: /mentioned you/ }).click();
       await expect(b).toHaveURL(/\/app\/posts\/[0-9a-f-]{36}/);
       post = b.url().split("/").pop()!.split(/[?#]/)[0];
+      await b.getByRole("button", { name: "React", exact: true }).click();
+      await expect(b.getByRole("group", { name: /Only the author sees it/ })).toBeVisible();
       await b.getByRole("button", { name: "👏" }).click();
+      await expect(b.getByRole("button", { name: "Your reaction: 👏. Change" })).toBeVisible();
       await b.getByRole("button", { name: "Save", exact: true }).click();
       await b.getByPlaceholder("Reply…").fill("A fabricated reply.");
       await b.getByRole("button", { name: "Send reply" }).click();
@@ -456,7 +462,7 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(a.getByText("Appreciated by " + ben.name)).toBeVisible();
       await check(a, "post");
       await b.goto("/app/network?show=saved");
-      await expect(b.getByText(run, { exact: false }).first()).toBeVisible();
+      await expect(b.locator(".feed .post", { hasText: "Fabricated note for @" + ben.handle + " " + run })).toBeVisible();
     });
 
     await test.step("11. A gathering: the place stays private until a guest is confirmed", async () => {

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { elsewhere, viewer } from "@/lib/server/viewer";
-import { signOut } from "@/lib/actions/auth";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Membership" };
@@ -24,7 +23,7 @@ export default async function Paused() {
     <>
       <h1>{title}</h1>
       <p className="lede">{text}</p>
-      <form action={signOut}>
+      <form method="post" action="/app/session">
         <button className="btn block">Sign out</button>
       </form>
     </>

@@ -1,6 +1,6 @@
+import Link from "next/link";
 import { Head } from "./blocks";
 import { Icon } from "./icons";
-import { MessagesButton } from "./live";
 import type { Viewer } from "@/lib/server/viewer";
 
 /** The title and three parts of Network: what is shared, who is here, and who is waiting for an answer. */
@@ -13,14 +13,14 @@ export async function NetworkHead({ v, view }: { v: Viewer; view: "activity" | "
         title="Network"
         actions={
           <>
-            <a className="round" href="/app/gatherings" aria-label="Gatherings"><Icon name="calendar" /></a>
-            <MessagesButton />
+            <Link className="round" href="/app/gatherings" aria-label="Gatherings"><Icon name="calendar" /></Link>
+            <Link className="round" href="/app/network?compose=1" aria-label="New post"><Icon name="compose" /></Link>
           </>
         }
       />
       <nav className="segmented" aria-label="Network">
         {tabs.map(([key, label, href]) => (
-          <a key={key} href={href} aria-current={view === key ? "page" : undefined}>{label}</a>
+          <Link key={key} href={href} aria-current={view === key ? "page" : undefined}>{label}</Link>
         ))}
       </nav>
     </>

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ActionForm } from "./form";
 import { join, setNewPassword } from "@/lib/actions/auth";
@@ -78,7 +79,7 @@ export function ResetForm() {
   if (link && !token && !link.get("k"))
     return (
       <p className="notice error" role="status">
-        Open this page from the link in your email, or <a className="link" href="/app/forgot">ask for a new one</a>.
+        Open this page from the link in your email, or <Link className="link" href="/app/forgot">ask for a new one</Link>.
       </p>
     );
   return (

@@ -1,11 +1,12 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, Head } from "@/components/app/blocks";
+import { Empty, Head, Marks } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { Seen } from "@/components/app/live";
 import { Icon } from "@/components/app/icons";
 import { requireMember } from "@/lib/server/viewer";
-import { ago, displayName, people } from "@/lib/server/data";
+import { ago, displayName, people, verifiedOf } from "@/lib/server/data";
 import { deleteNotification, openNotification, readAllNotifications } from "@/lib/actions/member";
 
 export const metadata: Metadata = { title: "Notifications" };
@@ -59,26 +60,29 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
       />
       <nav className="chips scroll" aria-label="Filter">
         {filters.map(([key, label]) => (
-          <a key={key} className="chip tag" aria-current={(category ?? "") === key ? "page" : undefined} href={key ? "/app/notifications?category=" + key : "/app/notifications"}>
+          <Link key={key} className="chip tag" aria-current={(category ?? "") === key ? "page" : undefined} href={key ? "/app/notifications?category=" + key : "/app/notifications"}>
             {label}
-          </a>
+          </Link>
         ))}
       </nav>
       {rows.length ? (
         [...groups].map(([name, list]) => (
           <section key={name}>
             <p className="list-label">{name}</p>
-            <ul className="list" style={{ "--inset": "72px" } as React.CSSProperties}>
+            <ul className="list flat notes" style={{ "--inset": "72px" } as React.CSSProperties}>
               {list.map((n) => {
                 const actor = n.actor ? who.get(n.actor) : undefined;
-                const line = actor ? `${displayName(actor)} ${text[n.kind] ?? "has an update"}` : (text[n.kind] ?? "An update");
+                const what = actor ? text[n.kind] ?? "has an update" : (text[n.kind] ?? "An update");
                 return (
                   <li key={n.id} className="row">
                     <form action={openNotification.bind(null, n.id, n.link)} style={{ display: "contents" }}>
                       <button className="row" style={{ padding: 0, minHeight: 44 }}>
                         {actor ? <Avatar name={displayName(actor)} src={actor.avatar} /> : <span className="avatar"><Icon name="bell" /></span>}
                         <span className="grow">
-                          <span style={{ display: "block", fontWeight: n.read_at ? 400 : 600 }}>{line}</span>
+                          <span className="line" style={{ display: "block", fontWeight: n.read_at ? 400 : 500 }}>
+                            {actor && <><b>{displayName(actor)}</b><Marks designation={actor.designation} verified={verifiedOf(actor)} />{" "}</>}
+                            {what}
+                          </span>
                           <span className="sub" style={{ display: "block" }}>{ago(n.created_at)}</span>
                         </span>
                         {!n.read_at && <span className="unread" style={{ minWidth: 10, height: 10, padding: 0 }} aria-label="Unread" />}
@@ -99,7 +103,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
           Requests, replies, mentions and invitations appear here.
         </Empty>
       )}
-      <p className="list-foot" style={{ marginTop: 16 }}>Choose what you're notified about in <a className="link" href="/app/account/settings">Settings</a>.</p>
+      <p className="list-foot" style={{ marginTop: 16 }}>Choose what you're notified about in <Link className="link" href="/app/account/settings">Settings</Link>.</p>
     </div>
   );
 }

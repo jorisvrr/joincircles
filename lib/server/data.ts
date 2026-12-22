@@ -5,24 +5,29 @@ import type { Viewer } from "./viewer";
 
 export type Person = Tables<"people">;
 export const personFields =
-  "id, number, designation, joined_at, handle, full_name, first_name, preferred_name, pronouns, headline, company, industry, city, region, country, country_code, specialties, bio, avatar_path, relation, currently, communities, interests, open_to, looking_for, links, shows_gatherings";
+  "id, number, designation, verified, joined_at, handle, full_name, first_name, preferred_name, pronouns, headline, company, industry, city, region, country, country_code, specialties, bio, avatar_path, relation, currently, communities, interests, open_to, looking_for, links, shows_gatherings";
 
-/** Short-lived signed URLs for private photos, checked against Storage's policies as the member. */
-export async function signed(v: Viewer, bucket: "avatars" | "media" | "chat", paths: (string | null | undefined)[]) {
-  const unique = [...new Set(paths.filter((p): p is string => !!p))];
-  if (!unique.length) return new Map<string, string>();
-  const { data } = await v.supabase.storage.from(bucket).createSignedUrls(unique, 3600);
-  return new Map<string, string>((data ?? []).filter((d) => d.signedUrl && d.path).map((d) => [d.path!, d.signedUrl as string]));
+/**
+ * Where a private photo is shown: Circles' own address for it, which checks Storage's policies as
+ * the member when the browser first asks, and never changes, so the photo is fetched only once.
+ */
+export function photoUrl(bucket: "avatars" | "media" | "chat", path: string) {
+  return `/app/photo/${bucket}/${path}`;
+}
+export async function signed(_: Viewer, bucket: "avatars" | "media" | "chat", paths: (string | null | undefined)[]) {
+  return new Map(paths.filter((p): p is string => !!p).map((p) => [p, photoUrl(bucket, p)]));
 }
 
 /** Members the viewer may see, by id (blocked, hidden or inactive members are simply absent). */
+/** Whether Circles has verified this member (kept apart from their role). */
+export const verifiedOf = (p: { verified?: boolean | null } | undefined | null) => !!p?.verified;
+
 export async function people(v: Viewer, ids: (string | null | undefined)[]) {
   const unique = [...new Set(ids.filter((id): id is string => !!id))];
   if (!unique.length) return new Map<string, Person & { avatar?: string }>();
   const { data } = await v.supabase.from("people").select(personFields).in("id", unique);
-  const avatars = await signed(v, "avatars", (data ?? []).map((p) => p.avatar_path));
   return new Map(
-    (data ?? []).map((p) => [p.id!, { ...p, avatar: p.avatar_path ? avatars.get(p.avatar_path) : undefined }]),
+    (data ?? []).map((p) => [p.id!, { ...p, avatar: p.avatar_path ? photoUrl("avatars", p.avatar_path) : undefined }]),
   );
 }
 

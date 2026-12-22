@@ -1,9 +1,8 @@
 "use server";
 // Member actions. Each one runs as the signed-in member through their own Supabase client, so the
 // database's row-level security and functions decide what is allowed; these only shape input.
-import { redirect } from "next/navigation";
+import { changed, go } from "@/lib/server/fresh";
 import { headers } from "next/headers";
-import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { requireMember, viewer, type Viewer } from "@/lib/server/viewer";
@@ -11,6 +10,7 @@ import { friendly } from "@/lib/server/errors";
 import { deliver, deliverMessage } from "@/lib/server/push";
 import { updateNotifications } from "@/lib/server/preferences";
 import {
+  affiliateSchema,
   audiences,
   conciergeCategories,
   gatheringCategories,
@@ -62,7 +62,7 @@ export async function updateProfile(_: FormState, form: FormData): Promise<FormS
     .update({ ...profile, handle, links: read.links })
     .eq("member_id", v.id);
   if (error) return { error: error.code === "23505" ? "That username is already taken. Try another." : friendly(error) };
-  refresh();
+  changed();
   return { ok: "Saved." };
 }
 
@@ -82,7 +82,30 @@ export async function updatePrivacy(_: FormState, form: FormData): Promise<FormS
   if (!parsed.success) return { error: "Choose an audience for each part." };
   const { error } = await as((v) => v.supabase.from("profiles").update(parsed.data).eq("member_id", v.id));
   if (error) return { error };
-  refresh();
+  changed();
+  return { ok: "Saved." };
+}
+
+export async function saveAffiliate(_: FormState, form: FormData): Promise<FormState> {
+  const v = await requireMember();
+  if (v.member.designation !== "affiliate") return { error: "Only Circles Affiliates have this section." };
+  const parsed = affiliateSchema.safeParse({
+    organisation: field(form, "organisation"),
+    services: field(form, "services"),
+    expertise: field(form, "expertise"),
+    places: field(form, "places"),
+    website: field(form, "website"),
+    offer: field(form, "offer"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  // The database decides again: only an affiliate may write their own row.
+  const row = parsed.data;
+  const { data: had } = await v.supabase.from("affiliate_profiles").select("member_id").eq("member_id", v.id).maybeSingle();
+  const { error } = had
+    ? await v.supabase.from("affiliate_profiles").update(row).eq("member_id", v.id)
+    : await v.supabase.from("affiliate_profiles").insert(row);
+  if (error) return { error: friendly(error) };
+  changed();
   return { ok: "Saved." };
 }
 
@@ -90,7 +113,7 @@ export async function updateSettings(_: FormState, form: FormData): Promise<Form
   const v = await requireMember();
   const error = await updateNotifications(v, form);
   if (error) return { error };
-  refresh();
+  changed();
   return { ok: "Saved." };
 }
 
@@ -104,7 +127,7 @@ export async function setAvatar(path: string | null): Promise<Result> {
   const { error } = await v.supabase.from("profiles").update({ avatar_path: path }).eq("member_id", v.id);
   if (error) return { error: friendly(error) };
   if (previous && previous !== path) await v.supabase.storage.from("avatars").remove([previous]);
-  refresh();
+  changed();
 }
 
 // Posts, comments, reactions --------------------------------------------------------------------------
@@ -128,7 +151,7 @@ export async function createPost(_: FormState, form: FormData): Promise<FormStat
   );
   if (error) return { error };
   push(...(await mentionedMembers(v, body)));
-  refresh();
+  changed();
   return { ok: "Shared." };
 }
 
@@ -145,7 +168,7 @@ export async function editPost(id: string, body: string): Promise<Result> {
   if (!uuid.safeParse(id).success || !body.trim() || body.length > 2000) return { error: "Write something first." };
   const { error } = await as((v) => v.supabase.from("posts").update({ body: body.trim() }).eq("id", id).eq("author", v.id));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function deletePost(id: string): Promise<Result> {
@@ -156,7 +179,7 @@ export async function deletePost(id: string): Promise<Result> {
   if (error) return { error };
   const media = data?.[0]?.media ?? [];
   if (media.length) await v.supabase.storage.from("media").remove(media);
-  refresh();
+  changed();
 }
 
 /** Keeps a post for later. Only this member ever sees what they saved. */
@@ -168,7 +191,7 @@ export async function savePost(post: string, keep: boolean): Promise<Result> {
       : v.supabase.from("saved_posts").delete().eq("post_id", post).eq("member_id", v.id),
   );
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function addComment(_: FormState, form: FormData): Promise<FormState> {
@@ -185,7 +208,7 @@ export async function addComment(_: FormState, form: FormData): Promise<FormStat
     parent ? v.supabase.from("comments").select("author").eq("id", parent).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   push(p?.author, c?.author, ...(await mentionedMembers(v, body)));
-  refresh();
+  changed();
   return { ok: "Replied." };
 }
 
@@ -193,14 +216,14 @@ export async function editComment(id: string, body: string): Promise<Result> {
   if (!uuid.safeParse(id).success || !body.trim() || body.length > 1000) return { error: "Write a reply of up to 1,000 characters." };
   const { error } = await as((v) => v.supabase.from("comments").update({ body: body.trim() }).eq("id", id).eq("author", v.id));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function deleteComment(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return;
   const { error } = await as((v) => v.supabase.from("comments").delete().eq("id", id));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function react(post: string, emoji: string | null): Promise<Result> {
@@ -214,7 +237,7 @@ export async function react(post: string, emoji: string | null): Promise<Result>
     const { error } = await v.supabase.from("post_reactions").insert({ post_id: post, emoji });
     if (error) return { error: friendly(error) };
   }
-  refresh();
+  changed();
 }
 
 // Connections, blocks, reports --------------------------------------------------------------------
@@ -224,7 +247,7 @@ export async function connect(target: string, note = ""): Promise<Result> {
   const { error } = await as((v) => v.supabase.rpc("request_connection", { target, message: note.slice(0, 300) }));
   if (error) return { error };
   push(target);
-  refresh();
+  changed();
 }
 
 export async function answerConnection(requester: string, accept: boolean): Promise<Result> {
@@ -232,28 +255,28 @@ export async function answerConnection(requester: string, accept: boolean): Prom
   const { error } = await as((v) => v.supabase.rpc("respond_connection", { requester_id: requester, accept }));
   if (error) return { error };
   if (accept) push(requester);
-  refresh();
+  changed();
 }
 
 export async function disconnect(other: string): Promise<Result> {
   if (!uuid.safeParse(other).success) return;
   const { error } = await as((v) => v.supabase.rpc("remove_connection", { other }));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function block(target: string): Promise<Result> {
   if (!uuid.safeParse(target).success) return;
   const { error } = await as((v) => v.supabase.rpc("block_member", { target }));
   if (error) return { error };
-  redirect("/app/network?blocked=1");
+  go("/app/network?blocked=1");
 }
 
 export async function unblock(target: string): Promise<Result> {
   if (!uuid.safeParse(target).success) return;
   const { error } = await as((v) => v.supabase.rpc("unblock_member", { target }));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function report(_: FormState, form: FormData): Promise<FormState> {
@@ -289,7 +312,7 @@ export async function startConversation(_: FormState, form: FormData): Promise<F
   );
   if (error) return { error };
   await afterMessage(v, data as string);
-  redirect("/app/messages/" + data);
+  go("/app/messages/" + data);
 }
 
 async function afterMessage(v: Viewer, conversation: string) {
@@ -326,8 +349,8 @@ export async function answerRequest(conversation: string, accept: boolean): Prom
   if (!uuid.safeParse(conversation).success) return;
   const { error } = await as((v) => v.supabase.rpc("respond_request", { conversation, accept }));
   if (error) return { error };
-  if (!accept) redirect("/app/messages");
-  refresh();
+  if (!accept) go("/app/messages");
+  changed();
 }
 
 export async function editMessage(message: string, body: string): Promise<Result> {
@@ -357,7 +380,7 @@ export async function setConversation(conversation: string, change: { muted?: bo
     v.supabase.from("conversation_members").update(change).eq("conversation_id", conversation).eq("member_id", v.id),
   );
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 // Gatherings ----------------------------------------------------------------------------------------
@@ -422,7 +445,7 @@ export async function createGathering(_: FormState, form: FormData): Promise<For
   if (error) return { error: friendly(error) };
   if (g.place || g.arrangements)
     await v.supabase.from("gathering_details").update({ place: g.place, arrangements: g.arrangements }).eq("gathering_id", data.id);
-  redirect("/app/gatherings/" + data.id + "?created=1");
+  go("/app/gatherings/" + data.id + "?created=1");
 }
 
 export async function updateGathering(_: FormState, form: FormData): Promise<FormState> {
@@ -453,7 +476,7 @@ export async function updateGathering(_: FormState, form: FormData): Promise<For
   await v.supabase.from("gathering_details").update({ place: g.place, arrangements: g.arrangements }).eq("gathering_id", id);
   const { data: guests } = await v.supabase.from("gathering_guests").select("member_id").eq("gathering_id", id);
   push(...(guests ?? []).map((x) => x.member_id));
-  redirect("/app/gatherings/" + id + "?saved=1");
+  go("/app/gatherings/" + id + "?saved=1");
 }
 
 export async function invite(gathering: string, members: string[]): Promise<{ error?: string; invited?: number }> {
@@ -461,7 +484,7 @@ export async function invite(gathering: string, members: string[]): Promise<{ er
   const { data, error } = await as((v) => v.supabase.rpc("invite_to_gathering", { gathering, guests: members }));
   if (error) return { error };
   push(...members);
-  refresh();
+  changed();
   return { invited: data as number };
 }
 
@@ -471,14 +494,14 @@ export async function joinGathering(gathering: string, note = ""): Promise<Resul
   if (error) return { error };
   const { data: g } = await v.supabase.from("gatherings").select("host").eq("id", gathering).maybeSingle();
   push(g?.host);
-  refresh();
+  changed();
 }
 
 export async function leaveGathering(gathering: string): Promise<Result> {
   if (!uuid.safeParse(gathering).success) return;
   const { error } = await as((v) => v.supabase.rpc("decline_gathering", { gathering }));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function answerJoin(gathering: string, guest: string, accept: boolean): Promise<Result> {
@@ -486,14 +509,14 @@ export async function answerJoin(gathering: string, guest: string, accept: boole
   const { error } = await as((v) => v.supabase.rpc("answer_join_request", { gathering, guest, accept }));
   if (error) return { error };
   if (accept) push(guest);
-  refresh();
+  changed();
 }
 
 export async function removeGuest(gathering: string, guest: string): Promise<Result> {
   if (!uuid.safeParse(gathering).success || !uuid.safeParse(guest).success) return;
   const { error } = await as((v) => v.supabase.rpc("remove_guest", { gathering, guest }));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function cancelGathering(_: FormState, form: FormData): Promise<FormState> {
@@ -503,7 +526,7 @@ export async function cancelGathering(_: FormState, form: FormData): Promise<For
   if (error) return { error };
   const { data: guests } = await v.supabase.from("gathering_guests").select("member_id").eq("gathering_id", gathering);
   push(...(guests ?? []).map((x) => x.member_id));
-  redirect("/app/gatherings/" + gathering);
+  go("/app/gatherings/" + gathering);
 }
 
 // Concierge ----------------------------------------------------------------------------------------
@@ -541,7 +564,7 @@ export async function createConciergeRequest(_: FormState, form: FormData): Prom
     .select("id")
     .single();
   if (error) return { error: friendly(error) };
-  redirect("/app/concierge/" + data.id + "?sent=1");
+  go("/app/concierge/" + data.id + "?sent=1");
 }
 
 export async function conciergeReply(_: FormState, form: FormData): Promise<FormState> {
@@ -551,7 +574,7 @@ export async function conciergeReply(_: FormState, form: FormData): Promise<Form
   if (!body || body.length > 4000) return { error: "Write a message of up to 4,000 characters." };
   const { error } = await as((v) => v.supabase.rpc("concierge_reply", { request, body }));
   if (error) return { error };
-  refresh();
+  changed();
   return { ok: "Sent to the concierge team." };
 }
 
@@ -559,14 +582,14 @@ export async function cancelConcierge(request: string): Promise<Result> {
   if (!uuid.safeParse(request).success) return;
   const { error } = await as((v) => v.supabase.rpc("cancel_concierge_request", { request }));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function answerProposal(proposal: string, accept: boolean): Promise<Result> {
   if (!uuid.safeParse(proposal).success) return;
   const { error } = await as((v) => v.supabase.rpc("respond_proposal", { proposal, accept }));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 // Plans ----------------------------------------------------------------------------------------------
@@ -598,14 +621,14 @@ export async function createPlan(_: FormState, form: FormData): Promise<FormStat
     }),
   );
   if (error) return { error };
-  redirect("/app/plans?added=1");
+  go("/app/plans?added=1");
 }
 
 export async function deletePlan(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return;
   const { error } = await as((v) => v.supabase.from("plans").delete().eq("id", id).is("concierge_request_id", null));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 // Notifications and push --------------------------------------------------------------------------
@@ -613,21 +636,21 @@ export async function deletePlan(id: string): Promise<Result> {
 export async function readAllNotifications(): Promise<Result> {
   const { error } = await as((v) => v.supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 export async function openNotification(id: string, link: string) {
-  if (!uuid.safeParse(id).success || !/^\/app\/[a-z0-9/_@.-]*$/.test(link)) redirect("/app/notifications");
+  if (!uuid.safeParse(id).success || !/^\/app\/[a-z0-9/_@.-]*$/.test(link)) go("/app/notifications");
   const v = await requireMember();
   await v.supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id).is("read_at", null);
-  redirect(link);
+  go(link);
 }
 
 export async function deleteNotification(id: string): Promise<Result> {
   if (!uuid.safeParse(id).success) return;
   const { error } = await as((v) => v.supabase.from("notifications").delete().eq("id", id));
   if (error) return { error };
-  refresh();
+  changed();
 }
 
 /** Only the browsers' own push services: the server must never be asked to POST anywhere else. */
@@ -646,7 +669,7 @@ export async function savePush(input: unknown): Promise<Result> {
     .insert({ endpoint: parsed.data.endpoint, p256dh: parsed.data.keys.p256dh, auth: parsed.data.keys.auth });
   if (error) return { error: friendly(error) };
   await v.supabase.from("member_settings").update({ push: true }).eq("member_id", v.id);
-  refresh();
+  changed();
 }
 
 export async function stopPush(endpoint: string | null): Promise<Result> {
@@ -654,7 +677,7 @@ export async function stopPush(endpoint: string | null): Promise<Result> {
   if (endpoint) await v.supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
   else await v.supabase.from("push_subscriptions").delete().eq("member_id", v.id);
   await v.supabase.from("member_settings").update({ push: false }).eq("member_id", v.id);
-  refresh();
+  changed();
 }
 
 // Feedback -----------------------------------------------------------------------------------------

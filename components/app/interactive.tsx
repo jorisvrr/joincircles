@@ -82,41 +82,111 @@ export function AvatarEditor({ name, src, hasPhoto }: { name: string; src?: stri
   );
 }
 
-export function Composer({ name, avatar, gathering }: { name: string; avatar?: string; gathering?: string }) {
+/**
+ * Writing a post. On a phone it opens full screen as soon as it is touched; on a computer it grows
+ * where it is, and takes photos dropped on it or pasted into it. What is written is kept in this
+ * tab until it is shared, and a post can only be sent once.
+ */
+export function Composer({ me, name, avatar, gathering, open: start }: { me: string; name: string; avatar?: string; gathering?: string; open?: boolean }) {
   const [state, run] = useActionState(createPost, undefined);
-  const [busy, start] = useTransition();
+  const [busy, begin] = useTransition();
   const photos = usePhotos("media", 6);
   const form = useRef<HTMLFormElement>(null);
+  const text = useRef<HTMLTextAreaElement>(null);
+  const [open, setOpen] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const [drop, setDrop] = useState(false);
+  const key = "circles.draft.post." + me + (gathering ? "." + gathering : "");
   const { clear } = photos;
   const done = useRef(clear);
   done.current = clear;
   useEffect(() => {
+    const draft = sessionStorage.getItem(key);
+    if (draft && text.current && !text.current.value) {
+      text.current.value = draft;
+      setFilled(true);
+    }
+    if (start) text.current?.focus();
+  }, [key, start]);
+  useEffect(() => {
     if (!state?.ok) return;
     form.current?.reset();
     done.current();
-  }, [state]);
+    sessionStorage.removeItem(key);
+    setFilled(false);
+    setOpen(false);
+    text.current?.blur();
+  }, [state, key]);
+  /* The full-screen sheet is a phone's; Back closes it like any sheet. */
+  const sheet = () => matchMedia("(max-width: 959px) and (pointer: coarse)").matches;
+  useEffect(() => {
+    if (!open) return;
+    document.documentElement.style.overflow = "hidden";
+    /* iOS lays the keyboard over the page: keep the actions just above it. */
+    const vv = window.visualViewport;
+    const fit = () => form.current?.style.setProperty("--kb", vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + "px" : "0px");
+    fit();
+    vv?.addEventListener("resize", fit);
+    return () => {
+      document.documentElement.style.overflow = "";
+      vv?.removeEventListener("resize", fit);
+    };
+  }, [open]);
   const problem = photos.error || state?.error;
   return (
     <form
       method="post"
       ref={form}
-      className="post composer"
+      className={["composer", open && "open", (filled || photos.photos.length > 0) && "filled", drop && "drop"].filter(Boolean).join(" ")}
+      aria-label="New post"
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy || photos.busy) return; // already on its way
         const data = new FormData(e.currentTarget);
         for (const photo of photos.photos) data.append("media", photo.path);
-        start(() => run(data));
+        begin(() => run(data));
+      }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrop(true); } }}
+      onDragLeave={() => setDrop(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDrop(false);
+        void photos.add([...e.dataTransfer.files]);
       }}
     >
+      <div className="sheet-head">
+        <button type="button" className="btn plain" onClick={() => { setOpen(false); text.current?.blur(); }}>Cancel</button>
+        <b>New post</b>
+        <span style={{ width: 64 }} />
+      </div>
       <header>
         <Avatar name={name} src={avatar} size={36} />
         <label className="field grow">
           <span className="sr-only">Share something with members</span>
-          <textarea name="body" placeholder="Share something with members…" maxLength={2000} required rows={2} />
+          <textarea
+            ref={text}
+            name="body"
+            placeholder="Share something with members…"
+            maxLength={2000}
+            required
+            rows={2}
+            onFocus={() => { if (sheet()) setOpen(true); }}
+            onInput={(e) => {
+              const value = e.currentTarget.value;
+              setFilled(value.trim().length > 0);
+              if (value) sessionStorage.setItem(key, value);
+              else sessionStorage.removeItem(key);
+            }}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+              if (files.length) { e.preventDefault(); void photos.add(files); }
+            }}
+          />
         </label>
       </header>
       {gathering && <input type="hidden" name="gathering_id" value={gathering} />}
-      <Added photos={photos.photos} onRemove={photos.remove} />
+      <Added photos={photos.photos} onRemove={photos.remove} onMove={photos.move} />
       <footer>
         <div className="btn-row">
           <button type="button" className="btn small" onClick={photos.choose} disabled={photos.busy || photos.full}>
@@ -150,7 +220,7 @@ export function SaveButton({ post, saved }: { post: string; saved: boolean }) {
   return (
     <button
       type="button"
-      className="save"
+      className={kept ? "act on" : "act"}
       aria-pressed={kept}
       aria-label="Save"
       onClick={() => {
@@ -166,30 +236,71 @@ export function SaveButton({ post, saved }: { post: string; saved: boolean }) {
   );
 }
 
-/** Reactions: only the author sees who reacted. Everyone else just sees their own choice. */
+/**
+ * Reactions: one quiet button that opens the five choices. Only the author sees who reacted; the
+ * choices say so once, where they are made.
+ */
 export function Reactions({ post, mine }: { post: string; mine: string | null }) {
   const [current, setCurrent] = useState(mine);
+  const [open, setOpen] = useState(false);
   const [, start] = useTransition();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+  const choose = (emoji: string) => {
+    const next = current === emoji ? null : emoji;
+    setCurrent(next);
+    setOpen(false);
+    start(async () => {
+      const result = await react(post, next).catch(() => ({ error: "offline" }));
+      if (result?.error) setCurrent(current);
+    });
+  };
   return (
-    <div className="reactions" role="group" aria-label="React. Only the author sees it.">
-      {reactions.map((emoji) => (
-        <button
-          key={emoji}
-          type="button"
-          aria-pressed={current === emoji}
-          onClick={() => {
-            const next = current === emoji ? null : emoji;
-            setCurrent(next);
-            start(async () => {
-              const result = await react(post, next).catch(() => ({ error: "offline" }));
-              if (result?.error) setCurrent(current);
-            });
-          }}
-        >
-          {emoji}
-        </button>
-      ))}
+    <div className="react" ref={box}>
+      <button type="button" className={current ? "act on" : "act"} aria-expanded={open} aria-label={current ? `Your reaction: ${current}. Change` : "React"} onClick={() => setOpen(!open)}>
+        {current ? <span className="emoji">{current}</span> : <Icon name="smile" />}
+      </button>
+      {open && (
+        <div className="picker" role="group" aria-label="React. Only the author sees it.">
+          {reactions.map((emoji) => (
+            <button key={emoji} type="button" aria-pressed={current === emoji} onClick={() => choose(emoji)}>{emoji}</button>
+          ))}
+          <small>Only the author sees it</small>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** A members-only link to a post: the share sheet where there is one, otherwise copied. */
+export function ShareButton({ post }: { post: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="act"
+      aria-label={done ? "Link copied" : "Share link"}
+      onClick={async () => {
+        const url = location.origin + "/app/posts/" + post;
+        try {
+          if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ url, title: "A post on Circles" });
+          else {
+            await navigator.clipboard.writeText(url);
+            setDone(true);
+            setTimeout(() => setDone(false), 1600);
+          }
+        } catch {}
+      }}
+    >
+      <Icon name={done ? "check" : "share"} />
+    </button>
   );
 }
 

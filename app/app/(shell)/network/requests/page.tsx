@@ -1,10 +1,11 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import { Empty, PersonRow } from "@/components/app/blocks";
+import { Empty, Named, PersonRow } from "@/components/app/blocks";
 import { Avatar } from "@/components/app/avatar";
 import { ActionButton } from "@/components/app/form";
 import { NetworkHead } from "@/components/app/network-head";
 import { requireMember } from "@/lib/server/viewer";
-import { ago, displayName, people } from "@/lib/server/data";
+import { ago, displayName, people, verifiedOf } from "@/lib/server/data";
 import { answerConnection, disconnect } from "@/lib/actions/member";
 
 export const metadata: Metadata = { title: "Requests" };
@@ -26,7 +27,7 @@ export default async function Requests() {
     <div className="page">
       <NetworkHead v={v} view="requests" />
       {!asked.length && !written.length && !mine.length && (
-        <Empty icon="hand" title="No requests" action={<a className="btn primary" href="/app/network/members">Find members</a>}>
+        <Empty icon="hand" title="No requests" action={<Link className="btn primary" href="/app/network/members">Find members</Link>}>
           When someone would like to connect with you or write to you, it appears here.
         </Empty>
       )}
@@ -39,13 +40,13 @@ export default async function Requests() {
               return (
                 <li key={r.requester}>
                   <div className="row" style={{ flexWrap: "wrap" }}>
-                    <a href={"/app/people/" + p.handle} style={{ display: "flex", gap: 12, alignItems: "center", flex: "1 1 200px", minWidth: 0 }}>
+                    <Link href={"/app/people/" + p.handle} style={{ display: "flex", gap: 12, alignItems: "center", flex: "1 1 200px", minWidth: 0 }}>
                       <Avatar name={displayName(p)} src={p.avatar} />
                       <span className="grow">
-                        <span className="name" style={{ display: "block" }}>{displayName(p)}</span>
+                        <Named p={p} />
                         <span className="sub" style={{ display: "block" }}>{r.note || [p.headline, p.city].filter(Boolean).join(" · ")}</span>
                       </span>
-                    </a>
+                    </Link>
                     <span className="btn-row">
                       <ActionButton className="btn primary small" action={answerConnection.bind(null, r.requester, true)}>Accept</ActionButton>
                       <ActionButton className="btn small" action={answerConnection.bind(null, r.requester, false)}>Decline</ActionButton>
@@ -66,7 +67,7 @@ export default async function Requests() {
               const p = who.get(c.other)!;
               return (
                 <li key={c.conversation_id}>
-                  <PersonRow href={"/app/messages/" + c.conversation_id} name={displayName(p)} sub={[p.headline, p.city].filter(Boolean).join(" · ")} avatar={p.avatar} />
+                  <PersonRow href={"/app/messages/" + c.conversation_id} name={displayName(p)} designation={p.designation} verified={verifiedOf(p)} sub={[p.headline, p.city].filter(Boolean).join(" · ")} avatar={p.avatar} />
                 </li>
               );
             })}
@@ -82,13 +83,13 @@ export default async function Requests() {
               return (
                 <li key={r.addressee}>
                   <div className="row">
-                    <a href={"/app/people/" + p.handle} style={{ display: "flex", gap: 12, alignItems: "center", flex: 1, minWidth: 0 }}>
+                    <Link href={"/app/people/" + p.handle} style={{ display: "flex", gap: 12, alignItems: "center", flex: 1, minWidth: 0 }}>
                       <Avatar name={displayName(p)} src={p.avatar} />
                       <span className="grow">
-                        <span className="name" style={{ display: "block" }}>{displayName(p)}</span>
+                        <Named p={p} />
                         <span className="sub" style={{ display: "block" }}>{ago(r.created_at)}</span>
                       </span>
-                    </a>
+                    </Link>
                     <ActionButton className="btn small" action={disconnect.bind(null, r.addressee)}>Withdraw</ActionButton>
                   </div>
                 </li>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Empty, PostCard } from "@/components/app/blocks";
 import { Composer } from "@/components/app/interactive";
@@ -15,7 +16,7 @@ const names: Record<Scope, [label: string, title: string, text: string]> = {
   saved: ["Saved", "Nothing saved yet", "Posts you save are kept here. Only you can see them."],
 };
 
-export default async function Network({ searchParams }: { searchParams: Promise<{ show?: string; before?: string; blocked?: string }> }) {
+export default async function Network({ searchParams }: { searchParams: Promise<{ show?: string; before?: string; blocked?: string; compose?: string }> }) {
   const v = await requireMember("/app/network");
   const params = await searchParams;
   const scope = scopes.find((s) => s === params.show) ?? "all";
@@ -34,13 +35,13 @@ export default async function Network({ searchParams }: { searchParams: Promise<
         <>
           <nav className="chips scroll" aria-label="Show">
             {scopes.map((s) => (
-              <a key={s} className="chip tag" href={link(s)} aria-current={s === scope ? "page" : undefined}>{names[s][0]}</a>
+              <Link key={s} className="chip tag" href={link(s)} aria-current={s === scope ? "page" : undefined}>{names[s][0]}</Link>
             ))}
           </nav>
-          {!before && scope !== "saved" && <Composer name={v.profile.full_name} avatar={avatar.get(v.profile.avatar_path ?? "")} />}
-          <div style={{ marginTop: 12 }}>
+          {!before && scope !== "saved" && <Composer me={v.id} name={v.profile.full_name} avatar={avatar.get(v.profile.avatar_path ?? "")} open={params.compose === "1"} />}
+          <div>
             {posts.length ? (
-              posts.map((p) => <PostCard key={p.id} post={p} me={v.id} known={known} when={ago(p.created_at)} />)
+              <div className="feed">{posts.map((p) => <PostCard key={p.id} post={p} me={v.id} known={known} when={ago(p.created_at)} />)}</div>
             ) : (
               <Empty icon={scope === "saved" ? "bookmark" : "network"} title={before ? "That's everything" : title}>
                 {before ? "You've reached the beginning." : text}
@@ -49,7 +50,7 @@ export default async function Network({ searchParams }: { searchParams: Promise<
           </div>
           {more && (
             <p style={{ textAlign: "center" }}>
-              <a className="btn" href={link(scope, more)}>Earlier posts</a>
+              <Link className="btn" href={link(scope, more)}>Earlier posts</Link>
             </p>
           )}
         </>
