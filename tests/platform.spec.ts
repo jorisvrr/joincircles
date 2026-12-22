@@ -48,6 +48,29 @@ async function photo(page: Page, name: string, hue: number, width = 480, height 
   }, [hue, width, height] as const);
   return { name, mimeType: "image/png", buffer: Buffer.from(url.split(",")[1], "base64") };
 }
+/**
+ * Runs a step and, if it fails, attaches what each page showed and the relevant rows, so an
+ * intermittent failure leaves evidence behind. Only fabricated test data is involved.
+ */
+async function diagnose(name: string, pages: Record<string, Page>, queries: () => string[], run: () => Promise<void>) {
+  try {
+    await run();
+  } catch (error) {
+    const notes: string[] = [];
+    for (const [who, page] of Object.entries(pages)) {
+      const shown = await page.locator("main").innerText({ timeout: 2_000 }).catch(() => "(nothing readable)");
+      notes.push(`${who} at ${page.url()}\n${shown.slice(0, 2_000)}`);
+    }
+    for (const query of queries()) {
+      let rows: string;
+      try { rows = fixture(query); } catch (e) { rows = String(e); }
+      notes.push(query + "\n" + rows);
+    }
+    await test.info().attach(name + " diagnostics", { body: notes.join("\n\n"), contentType: "text/plain" });
+    console.error(`[${name}] diagnostics\n` + notes.join("\n\n"));
+    throw error;
+  }
+}
 const loaded = (image: Locator) => expect.poll(() => image.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), { timeout: 15_000 }).toBe(true);
 /**
  * An address that isn't this member's to open. The loading screen is streamed first, so the status is
@@ -362,11 +385,11 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await b.goto("/app/messages");
       await check(b, "inbox");
       await b.goto("/app/messages/" + conversation);
-      await expect(b.getByText("Hello Ben, fabricated hello from Ada.")).toBeVisible();
+      await expect(b.locator(".thread-pane").getByText("Hello Ben, fabricated hello from Ada.")).toBeVisible();
       await expect(a.getByText("Read", { exact: false }).first()).toBeVisible({ timeout: 15_000 });
       await b.getByPlaceholder("Message").fill("Hi Ada, fabricated reply.");
       await b.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(a.getByText("Hi Ada, fabricated reply.")).toBeVisible({ timeout: 15_000 });
+      await expect(a.locator(".thread-pane").getByText("Hi Ada, fabricated reply.")).toBeVisible({ timeout: 15_000 });
       await a.locator(".compose input[type=file]").setInputFiles(await photo(a, "p.png", 200));
       await expect(a.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
       await a.getByRole("button", { name: "Send", exact: true }).click();
@@ -383,13 +406,17 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(b.getByText("Sending…")).toHaveCount(0);
       await a.context().setOffline(false);
       await a.getByRole("button", { name: "Retry" }).click();
-      await expect(b.getByText("Written without a connection.")).toHaveCount(1, { timeout: 15_000 });
-      await expect(a.getByText("Sent while Ada was away.")).toBeVisible({ timeout: 45_000 });
+      await expect(b.locator(".thread-pane").getByText("Written without a connection.")).toHaveCount(1, { timeout: 15_000 });
+      await expect(a.locator(".thread-pane").getByText("Sent while Ada was away.")).toBeVisible({ timeout: 45_000 });
       // Someone else can't open it, not even with the address.
       await closed(c, "/app/messages/" + conversation, "fabricated hello", "fabricated reply", "Sent while Ada", ada.name, ben.name);
     });
 
-    await test.step("9. A message request stays closed until it's accepted", async () => {
+    await test.step("9. A message request stays closed until it's accepted", () => diagnose("step 9", { ada: a, cy: c }, () => [
+      `select left(bucket, 8) as bucket, attempts, expires from intake.buckets order by expires desc limit 10`,
+      `select s.member_id = ${lit(idOf(ada))} as is_ada, s.message_audience from public.member_settings s where s.member_id in (${lit(idOf(ada))}, ${lit(idOf(cy))})`,
+      `select m.member_id = ${lit(idOf(cy))} as is_cy, m.state, m.archived, c.created_at from public.conversation_members m join public.conversations c on c.id = m.conversation_id where m.conversation_id in (select conversation_id from public.conversation_members where member_id = ${lit(idOf(cy))})`,
+    ], async () => {
       const write = async (text: string) => {
         await c.goto("/app/messages/new?to=" + ada.handle);
         await c.locator("textarea[name=body]").fill(text);
@@ -421,11 +448,11 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(a.getByRole("heading", { name: cy.name + " would like to message you" })).toBeVisible();
       await check(a, "message-request");
       await a.getByRole("button", { name: "Accept" }).click();
-      await expect(a.getByText("Fabricated question from Cy.")).toBeVisible();
+      await expect(a.locator(".thread-pane").getByText("Fabricated question from Cy.")).toBeVisible();
       await a.getByPlaceholder("Message").fill("Fabricated welcome.");
       await a.getByRole("button", { name: "Send", exact: true }).click();
-      await expect(c.getByText("Fabricated welcome.")).toBeVisible({ timeout: 15_000 });
-    });
+      await expect(c.locator(".thread-pane").getByText("Fabricated welcome.")).toBeVisible({ timeout: 15_000 });
+    }));
 
     let post = "";
     await test.step("10. Posts with photos, a mention, replies, reactions and saving", async () => {
@@ -649,6 +676,23 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(admin.getByText("Reinstated a member")).toBeVisible();
       await b.goto("/app/today");
       await expect(b.getByRole("heading", { level: 1 })).toHaveText(/Good/);
+    });
+
+    await test.step("19a. Signing out leaves nothing private in the browser", async () => {
+      const kept = () => b.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k.startsWith("circles.")));
+      await b.goto("/app/search?q=Ada");
+      await b.goto("/app/messages/" + conversation);
+      await b.getByPlaceholder("Message").fill("Fabricated unsent draft.");
+      await expect.poll(kept).toEqual(expect.arrayContaining([expect.stringMatching(/^circles\.searches\./), expect.stringMatching(/^circles\.draft\.message\./)]));
+      await b.goto("/app/account");
+      await b.getByRole("button", { name: "Sign out", exact: true }).click();
+      await expect(b.getByText("You're signed out.")).toBeVisible();
+      await expect.poll(kept).toEqual([]);
+      expect((await b.context().cookies()).filter((c) => c.name.includes("auth-token"))).toEqual([]);
+      await b.goto("/app/messages/" + conversation);
+      await expect(b).toHaveURL(/\/app\?next=/);
+      await signIn(b, ben.email);
+      await expect(b).toHaveURL(/\/app\/today$/);
     });
 
     await test.step("20. A new password by email, which signs out everywhere else", async () => {
