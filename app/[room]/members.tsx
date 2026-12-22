@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Back, Chevron } from "@/components/brand";
 import { memberStatuses, staffRoles } from "@/lib/review";
-import type { Invited } from "@/lib/server/staff";
+import type { Coded } from "@/lib/server/staff";
 import { Banner, Cohort, Empty, Pager, Pill, Tabs, at, emailLabel, memberLabel, membership, on, stepLabel, useRunner } from "./kit";
 import { Code, Renew, codeState } from "./invitation";
 import { signins, staffActions } from "./words";
@@ -213,7 +213,7 @@ function Member({
   reload: () => Promise<void>;
   back: () => void;
 }) {
-  const [made, setMade] = useState<Invited>();
+  const [made, setMade] = useState<Coded>();
   const m = open.member;
   const [last] = open.codes;
   const state = last && codeState({ ...last, locked: last.attempts >= 5, withdrawn: !!last.revoked_at });

@@ -34,6 +34,7 @@ export default function MemberPrivacy() {
 
       <h2>Keeping Circles safe</h2>
       <p>We record sign-ins, refused attempts, password changes and what our team does with accounts and reports. Instead of your IP address we keep a short code that can’t be turned back into it. You can block and report members. They aren’t told who reported them.</p>
+      <p>If you joined with a personal invitation link, we keep who it was made for, who on our team made it, how it was sent, and when and by which account it was used. We don’t keep the link itself, only a code that can’t be turned back into it. The six-digit code that confirms your email address works for 15 minutes and five tries.</p>
 
       <h2>How Circles is used</h2>
       <p>To learn whether Circles works, we count per member and per day how often you opened it, how many profiles you viewed and how many searches you made. We don’t record which profiles, or what you searched for. We also count posts, connections, conversations and gatherings, never what’s in them. This stays in our own database and isn’t shared with an analytics company.</p>
@@ -56,7 +57,7 @@ export default function MemberPrivacy() {
         <li>Notifications: 90 days after you read them, and never longer than 6 months.</li>
         <li>Daily counts: 400 days. Sign-in records: 12 months. Records of what our team did: 24 months.</li>
         <li>Reports and feedback: 24 months after they’re settled.</li>
-        <li>An invitation that isn’t used: 90 days.</li>
+        <li>An invitation that isn’t used: 90 days. One that was used: 24 months. A code to confirm your address: a day after it runs out.</li>
         <li>If your membership ends, nobody can see your profile from that moment. The account is deleted 90 days later, or sooner if you ask.</li>
         <li>Encrypted backups of the database: 30 days. An encrypted copy of each photo: until the photo is removed or your account is deleted, and at most a day after that.</li>
       </ul>

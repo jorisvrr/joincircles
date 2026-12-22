@@ -96,20 +96,46 @@ const command = (page: Page, body: object) =>
     const r = await fetch(location.pathname + "/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     return { status: r.status, body: await r.json().catch(() => null) };
   }, body);
-/** The link in an invitation email, on this server. */
+/** The personal link in an invitation email, on this server. */
 const invitation = (html: string) => {
-  const link = html.match(/href="([^"]*\/app\/join[^"]*)"/)![1].replaceAll(/&(amp|#38);/g, "&");
-  return link.slice(link.indexOf("/app/join"));
+  const link = html.match(/href="([^"]*\/invite\/[A-Za-z0-9_-]{43})"/)![1];
+  return link.slice(link.indexOf("/invite/"));
 };
 const next = (page: Page) => page.getByRole("button", { name: "Continue" }).click();
 const step = (page: Page, name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+/** The newest six-digit code sent to an address. */
+const sentCode = async (to: string, after = "") => {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const found = (await email(to, /is your Circles code$/)).subject.slice(0, 6);
+    if (found !== after) return found;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw Error("No new code for " + to);
+};
 
-async function accept(page: Page, link: string) {
+/** From the invitation's first screen to the address. A tap before the page has come to life is tried again. */
+async function begin(page: Page) {
+  await step(page, "You’re invited.");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Accept invitation" }).click({ timeout: 2000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Your email" })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+}
+/** Accepts an invitation link: the address (typed when the link has none), its code, a password. */
+async function accept(page: Page, link: string, address: string, typed = false) {
   await page.goto(link);
-  await expect(page.locator("[name=code]")).toHaveValue(/.+/);
+  await begin(page);
+  const before = (await mailTo(address)).find((e) => /is your Circles code$/.test(e.subject))?.subject.slice(0, 6) ?? "";
+  if (typed) {
+    await page.locator("[name=email]").fill(address);
+    await page.getByRole("button", { name: "Send code" }).click();
+  } else await page.getByRole("button", { name: "Send my code" }).click();
+  await step(page, "Check your email");
+  await page.locator("[name=code]").fill(await sentCode(address, before));
+  await step(page, "Choose a password");
   await page.locator("[name=password]").fill(password);
   await page.locator("[name=terms]").check();
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByRole("button", { name: "Create my membership" }).click();
 }
 async function signIn(page: Page, address: string, secret = password) {
   await page.goto("/app");
@@ -120,6 +146,11 @@ async function signIn(page: Page, address: string, secret = password) {
 /** Fills only what has to be filled. */
 async function hurry(page: Page, who: Person, city = "Amsterdam") {
   await step(page, "Good to meet you.");
+  // Someone invited by a link without a name gives it here.
+  if (!(await page.locator("[name=first_name]").inputValue())) {
+    await page.locator("[name=first_name]").fill(who.name.split(" ")[0]);
+    await page.locator("[name=last_name]").fill(who.name.split(" ")[1]);
+  }
   await page.locator("[name=handle]").fill(who.handle);
   await expect(page.locator("#handle-hint")).toHaveText("Available");
   await next(page);
@@ -220,51 +251,87 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await check(admin, "room-approve");
       await admin.getByRole("button", { name: "Approve and invite" }).click();
       await expect(admin.getByText("Approved and invited.")).toBeVisible();
-      await expect(admin.locator(".link-box code, .link-box dd").first()).toBeVisible();
+      await expect(admin.getByText("The invitation was emailed to " + ada.email, { exact: false })).toBeVisible();
+      await expect(admin.locator(".link-box code").first()).toHaveText(/\/invite\/[A-Za-z0-9_-]{43}$/);
       await check(admin, "room-invited");
     });
 
-    await test.step("4. Approve another for later, then invite them as part of a group", async () => {
+    let benLink = "";
+    let cyLink = "";
+    await test.step("4. Approve another for later, then make links: for an applicant, and for anyone", async () => {
       await section(admin, "Applications");
       await admin.getByRole("button", { name: new RegExp(ben.email) }).click();
       await admin.getByLabel("Review status").selectOption("Approved");
       await admin.getByRole("button", { name: "Approve and send email" }).click();
       await expect(admin.getByText("The acceptance email has been sent.", { exact: false })).toBeVisible();
       await email(ben.email, /./);
-      expect((await mailTo(ben.email)).some((e) => e.html.includes("/app/join"))).toBe(false);
+      expect((await mailTo(ben.email)).some((e) => e.html.includes("/invite/"))).toBe(false);
       await section(admin, "Invitations");
-      await admin.getByRole("checkbox", { name: new RegExp(ben.email) }).check();
-      await admin.getByLabel("Group (optional)").first().fill(cohort);
-      await admin.getByRole("button", { name: "Invite selected" }).click();
-      await expect(admin.getByText("One person was invited.")).toBeVisible();
-      // Someone who never applied, without an email: the code is on the screen, once.
+      const group = admin.locator("form", { hasText: "Approved applicants" });
+      await group.getByRole("checkbox", { name: new RegExp(ben.email) }).check();
+      await group.getByLabel("Group (optional)").fill(cohort);
+      await group.getByLabel("Email the invitation").uncheck();
+      await group.getByRole("button", { name: "Create & copy link" }).click();
+      await expect(admin.locator(".link-box").getByText("The link is ready.")).toBeVisible();
+      benLink = new URL((await admin.locator(".link-box code").first().textContent())!.trim()).pathname;
+      expect((await mailTo(ben.email)).some((e) => e.html.includes("/invite/"))).toBe(false);
+      // Nobody named, no address: the quickest way, for a message on Instagram.
       const direct = admin.locator("form", { hasText: "Invite someone directly" });
-      await direct.getByLabel("Full name").fill(cy.name);
-      await direct.getByLabel("Email", { exact: true }).fill(cy.email);
-      await direct.getByLabel("Email the invitation").uncheck();
-      await direct.getByRole("button", { name: "Invite", exact: true }).click();
-      await expect(admin.getByText("The invitation is ready.")).toBeVisible();
-      expect(await mailTo(cy.email)).toEqual([]);
+      await expect(direct.getByLabel("Email the invitation")).not.toBeChecked();
+      await direct.getByRole("button", { name: "Create & copy link" }).click();
+      await expect(admin.getByText("Whoever confirms an email address with it first becomes the member.", { exact: false })).toBeVisible();
+      cyLink = new URL((await admin.locator(".link-box code").first().textContent())!.trim()).pathname;
       await check(admin, "room-invitations");
-      // The same address can't be invited twice.
-      expect((await command(admin, { action: "invite-person", email: cy.email, name: cy.name, cohort: "", send: false })).status).toBe(409);
+      // One open invitation per person.
+      expect((await command(admin, { action: "invite-person", email: ben.email, name: "", cohort: "", send: false })).status).toBe(409);
+      expect((await command(admin, { action: "invite-person", email: "", name: "", cohort: "", send: true })).status).toBe(400);
+      // A link that is withdrawn stops working at once, and says so.
+      const spare = (await command(admin, { action: "invite-person", email: "", name: "Spare " + run, cohort: "", send: false })).body;
+      await section(admin, "Applications");
+      await section(admin, "Invitations");
+      const card = admin.locator(".invitation-card", { hasText: "Spare " + run });
+      await expect(card.getByText("Pending")).toBeVisible();
+      await card.getByRole("button", { name: "Withdraw" }).click();
+      await expect(admin.getByText("The invitation was withdrawn.")).toBeVisible();
+      await expect(card.getByText("Revoked")).toBeVisible();
+      const visitor = await open(browser);
+      await visitor.goto(new URL(spare.link).pathname);
+      await step(visitor, "This invitation was withdrawn.");
+      await check(visitor, "invite-withdrawn");
+      await visitor.goto("/invite/" + "A".repeat(43));
+      await step(visitor, "This link doesn’t work.");
     });
-    const cyLink = new URL((await admin.locator(".link-box dd").last().textContent())!.trim());
 
     const a = await open(browser);
-    await test.step("5. Ada joins, stops halfway, and carries on later", async () => {
-      const link = invitation((await email(ada.email, /./)).html);
-      // A wrong code is refused, counted, and doesn't spend the right one.
-      await a.goto("/app/join");
-      await a.locator("[name=email]").fill(ada.email);
-      await a.locator("[name=code]").fill("AAAAA-AAAAA");
-      await a.locator("[name=password]").fill(password);
+    await test.step("5. Ada accepts, stops halfway, and carries on later", async () => {
+      const link = invitation((await email(ada.email, /invited to Circles/)).html);
+      // Opening the link, as a preview or a scanner would, changes nothing.
+      expect((await a.request.get(link)).status()).toBe(200);
+      expect((await a.request.get(link)).status()).toBe(200);
+      await a.goto(link);
+      await expect(a.getByText("Ada, you’ve been personally invited to join Circles.", { exact: false })).toBeVisible();
+      await check(a, "invite");
+      await begin(a);
+      await expect(a.getByText("This invitation is for a•••" + ada.email.split("@")[0].slice(-1) + "@example.test")).toBeVisible();
+      await check(a, "invite-email");
+      await a.getByRole("button", { name: "Send my code" }).click();
+      await step(a, "Check your email");
+      const right = await sentCode(ada.email);
+      // A wrong code is refused and counted; the right one still works.
+      await a.locator("[name=code]").fill(right === "000000" ? "111111" : "000000");
+      await expect(a.getByText("That code isn't right.")).toBeVisible();
+      await check(a, "invite-code");
+      await a.locator("[name=code]").fill(right);
+      await step(a, "Choose a password");
+      await expect(a.getByText("You’ll sign in with " + ada.email)).toBeVisible();
+      await a.locator("[name=password]").fill("short");
       await a.locator("[name=terms]").check();
-      await a.getByRole("button", { name: "Create my account" }).click();
-      await expect(a.getByText("That code doesn't open an invitation", { exact: false })).toBeVisible();
-      await accept(a, link);
+      await a.getByRole("button", { name: "Create my membership" }).click();
+      await expect(a.getByText("Use at least 10 characters.")).toBeVisible();
+      await check(a, "invite-password");
+      await a.locator("[name=password]").fill(password);
+      await a.getByRole("button", { name: "Create my membership" }).click();
       await expect(a).toHaveURL(/\/app\/welcome/);
-      expect(a.url()).not.toContain("#");
       // What the application said is filled in; what was private in it is nowhere.
       await expect(a.locator("[name=first_name]")).toHaveValue("Ada");
       await check(a, "welcome-name");
@@ -325,20 +392,27 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await check(a, "today-first");
       await a.getByRole("button", { name: "Begin" }).click();
       await expect(a.getByRole("heading", { name: "Welcome to Circles." })).toHaveCount(0);
-      // The same code again, from another device.
+      // The same link again, from another device: used.
       const second = await open(browser);
-      await accept(second, link);
-      await expect(second.getByText("That code doesn't open an invitation", { exact: false })).toBeVisible();
+      await second.goto(link);
+      await step(second, "This invitation has been used.");
+      await check(second, "invite-used");
+      // An approved applicant's account never gets a role or a seal by itself.
+      expect(fixture(`select m.designation || ' ' || m.status || ' ' || (select count(*) from admin.verifications v where v.member_id = m.id) || ' ' || (select count(*) from admin.staff s where s.user_id = m.id) from public.members m where m.id = ${lit(idOf(ada))}`)).toBe("member active 0 0");
     });
 
     const b = await open(browser);
     const c = await open(browser);
-    await test.step("6. Ben and Cy join with only what is needed", async () => {
-      await accept(b, invitation((await mailTo(ben.email)).find((e) => e.html.includes("/app/join"))!.html));
+    await test.step("6. Ben accepts his link, and Cy an open one with an address of his own", async () => {
+      await accept(b, benLink, ben.email);
       await hurry(b, ben);
-      await accept(c, cyLink.pathname + cyLink.hash);
+      await accept(c, cyLink, cy.email, true);
       await hurry(c, cy, "Rotterdam");
       await email(ada.email, /membership is active/);
+      // The open link is now Cy's; nobody else can use it.
+      const late = await open(browser);
+      await late.goto(cyLink);
+      await step(late, "This invitation has been used.");
     });
 
     await test.step("7. Finding each other, a connection, a decline and a withdrawal", async () => {
@@ -596,7 +670,7 @@ test("the private beta, across accounts", async ({ browser, baseURL, viewport, i
       await expect(admin.getByText("Invitation code refused").first()).toBeVisible();
       await check(admin, "room-signins");
       await admin.getByRole("button", { name: "Staff actions" }).click();
-      await expect(admin.getByText("Made an invitation code").first()).toBeVisible();
+      await expect(admin.getByText("Made an invitation link").first()).toBeVisible();
       await section(admin, "Concierge");
       await expect(admin.getByText("No requests", { exact: true })).toBeVisible();
       await check(admin, "room-concierge");
