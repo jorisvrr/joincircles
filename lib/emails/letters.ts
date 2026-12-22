@@ -85,6 +85,42 @@ export function access(
     note: { text: "We’ll never ask you for this code. If you didn’t expect this email, reply and let us know." },
   });
 }
+/** A personal invitation link, emailed from the review room. */
+export function invitation(person: { fullName: string; link: string; until: string; early?: boolean }, options: Options = {}) {
+  return letter({
+    ...options,
+    occasion: true,
+    subject: "You’re invited to Circles",
+    preview: "A personal invitation, meant only for you.",
+    parts: [
+      heading("You’re invited."),
+      greeting(person.fullName),
+      paragraph(
+        person.early
+          ? "You’ve been personally invited to join Circles, a private network for people building, creating and connecting across industries. You’re among the first members, and for the coming weeks we’re shaping it together with you. Setting up takes about five minutes."
+          : "You’ve been personally invited to join Circles, a private network for people building, creating and connecting across industries. Setting up takes about five minutes.",
+      ),
+      facts([["Valid until", person.until]]),
+      action("Accept invitation", person.link),
+      paragraph("The link works once and is meant only for you. Circles works best on your phone: open it there, then add Circles to your Home Screen (in Safari: Share, Add to Home Screen)."),
+    ],
+    note: { text: "If you didn’t expect this email, reply and let us know." },
+  });
+}
+/** The code that confirms an address when someone accepts an invitation. */
+export function invitationCode(person: { code: string; minutes: number }, options: Options = {}) {
+  return letter({
+    ...options,
+    subject: `${person.code} is your Circles code`,
+    preview: `It works for ${person.minutes} minutes.`,
+    parts: [
+      heading("Your code."),
+      paragraph(`Enter this code to confirm your email address and accept your invitation. It works for ${person.minutes} minutes.`),
+      facts([["Code", person.code]]),
+    ],
+    note: { text: "We’ll never ask you for this code. If you didn’t try to join Circles, ignore this email." },
+  });
+}
 /** Once, when someone has set up their profile. */
 export function welcome(person: Pick<Applicant, "fullName"> & { number: string; link: string }, options: Options = {}) {
   return letter({

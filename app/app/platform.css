@@ -900,3 +900,23 @@ a.chip { display: inline-flex; align-items: center; min-height: 38px; padding: 0
   /* The side column is narrow: the name comes first, so only the seal stays; the role word shows everywhere else. */
   .with-context > .context .marks .mark:has(.role), .context-column .marks .mark:has(.role) { display: none; }
 }
+
+/* ── Invitation links (/invite/…) ─────────────────────────────────── */
+/* The same calm entrance as signing in, under a faint blue light from above, like the landing. */
+.invite-page .auth { background: radial-gradient(ellipse 90% 55% at 50% -12%, rgb(43 92 209 / 0.26), transparent 70%), var(--bg); }
+.invite-step { animation: arrive 360ms var(--spring) backwards; }
+.invite-step h1:focus { outline: none; }
+.invite-eyebrow { margin: 0 0 12px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-3); }
+.invite-step .lede strong.address { color: var(--label); font-weight: 600; overflow-wrap: anywhere; }
+.invite-step .fine { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--label-3); }
+.invite-step .form .lede { margin-bottom: 4px; }
+.invite-step .links button.link { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
+.invite-step .links button.link:disabled { opacity: 0.5; }
+.invite-progress { display: flex; justify-content: center; gap: 6px; margin: 0 0 6px; }
+.invite-progress i { width: 24px; height: 3px; border-radius: 3px; background: var(--fill); transition: background var(--quick) var(--ease); }
+.invite-progress i[data-done] { background: var(--accent); }
+.invite-step[aria-busy="true"] .btn.primary { opacity: 0.72; }
+/* Under Reduce Motion a step still changes with a short fade, never a rise. */
+@media (prefers-reduced-motion: reduce) {
+  .app .invite-step { animation: fade 160ms ease backwards !important; }
+}

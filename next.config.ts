@@ -82,6 +82,14 @@ const config: NextConfig = {
         source: "/api/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+      {
+        /* Invitation links: never indexed, archived or stored on the way. Every page sends no referrer. */
+        source: "/invite/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
       ...(room
         ? [
             {

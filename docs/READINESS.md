@@ -14,7 +14,8 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Encrypted copies of photos | Built, tested locally. Restoring from Vercel’s storage itself is untested |
 | City suggestions and country | Live, tried on an iPhone by the founder |
 | Member platform, invitations, review room sections | Live, closed: only the founder has an account, used on a Mac and as the installed iPhone app |
-| Verification and Affiliate role, desktop layouts (side-by-side messages, a right-hand column), speed work | Built and tested locally on `claude/refine`, awaiting the founder. Needs one SQL file in production before merging ([steps and how to go back](PLATFORM.md#update-verification-affiliates-and-the-refinement-clauderefine)); the code live now was tested against that file |
+| Verification and Affiliate role, desktop layouts (side-by-side messages, a right-hand column), speed work | Live, closed, since 22 December 2026: SQL file run and checked first, then merged. Checked by the founder on a Mac, the installed iPhone app and in the review room. Only the founder is verified; no Affiliates. [How to go back](PLATFORM.md#update-verification-affiliates-and-the-refinement-clauderefine) |
+| Single-use invitation links | Built and tested locally, on branch `claude/invite-links`. Not in production: it needs its SQL file run first, then the founder's review and merge. [Steps](PLATFORM.md#update-invitation-links-claudeinvite-links) |
 | Concierge | Code complete, turned off. Members see “Available soon.” |
 | Stories, native app connection | Not started, on purpose |
 
@@ -32,7 +33,8 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 - [ ] **Supabase:** decide about the paid plan. The free one pauses after a week without activity, has no backups of its own, and holds 1 GB of photos. The checks every 15 minutes keep it active. For 20 testers it is enough, with our own backup confirmed.
 - [ ] A full round on real devices: iPhone Safari, the installed app with notifications, an Android phone with Chrome, Instagram’s browser (join and sign in), and Safari and Chrome on a Mac.
 - [ ] Two real accounts that connect, talk, send a photo, and block each other.
-- [ ] Invitation and password emails arrive in Gmail, Apple Mail and Outlook, and not in spam. Resend’s free plan sends 100 emails a day.
+- [ ] An invitation link sent by Instagram message opens and works in Instagram's own browser, on an iPhone and on an Android phone.
+- [ ] Invitation, code and password emails arrive in Gmail, Apple Mail and Outlook, and not in spam. Resend’s free plan sends 100 emails a day.
 - [ ] A restore into a second, temporary Supabase project, from a real production file, photos included.
 - [ ] Check that GitHub emails you about failed workflows (GitHub, Settings, Notifications, Actions). The outside check in `.github/workflows/uptime.yml` starts once this branch is merged.
 - [ ] Approve the [house rules](../app/app/rules/page.tsx), and decide who answers a report within a day ([how](OPERATIONS.md#reports-and-moderation)).
@@ -49,11 +51,14 @@ Where Circles stands on 22 December 2026. **Built** means written and covered by
 | Kind | What | Result |
 |---|---|---|
 | Unit tests | Validation, dates, links, usernames, emails, monitoring | 29 passed |
-| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff; verification and the Affiliate role; no table or view gives more rights than it should | 35 passed |
+| Database tests | Each role against each table and function: outsiders, invited, active, suspended, blocked, staff; verification and the Affiliate role; invitation links (only staff make them, opening changes nothing, only the invited address, wrong codes lock, exactly once also when two try at the same moment, a plain membership, withdrawn, expired and replaced links, retention); no table or view gives more rights than it should | 43 passed |
 | Automated browsers | Chromium at desktop size and WebKit at iPhone size, against a local Supabase, with several accounts at once in separate browsers; since this update also the side-by-side inbox and that signing out leaves nothing private in the browser | 50 passed, 2 skipped on purpose (each checks something only the other browser has). In one earlier full run, step 9 of the journey (message requests) failed once; it hasn’t come back in any run since, on 22 December included. Its cause is still unknown; the step now records what both browsers showed and the relevant rows if it fails again |
 | Earlier version | The code that is live now, against a database with all new migrations: an application, its emails, the schedule, a backup that opens, the review room’s sign-in | Passed |
 | Earlier version, this update | The code live on 22 December (`7c329d8`), its whole browser suite, against a database with `202612220001_marks.sql` applied | 50 passed, 2 skipped on purpose |
+| Invitation links | Making links three ways (emailed to an applicant, copied for an applicant, open for anyone), a withdrawn and an unknown link, accepting with a wrong code and a short password, onboarding to Today, the used link afterwards, the new member's rights; in both browsers, with accessibility checks | Part of the 50 passed, 2 skipped |
 | Undoing this update | The undo script on a migrated database, compared with a database that never had the file, then the file applied again; also with 29 fictional members, one of them an Affiliate | Same structure as before, no member, post or message lost, and again 1 verified, 0 Affiliates |
+| Earlier version, invitation links | The code live on 22 December (`02e7ccc`), its whole browser suite, against a database with `202612220002_invitations.sql` applied | 50 passed, 2 skipped on purpose |
+| Undoing invitation links | The undo script on a migrated database, compared with one that never had the file, then the file applied again; also with a member who joined by a link | Same structure as before and after; the member, their profile and their sign-in records stay |
 | Widths | 18 screens at 16 widths from 320 to 1920 px (including 959/960, 1100 and 1199/1200 around the new layouts), in Chromium and WebKit: nothing wider than the screen, no page errors | 576 renders, passed |
 | Visits | Which pages load Vercel’s counting script, and what a counted address may contain | Only `/`, `/apply`, `/privacy`, without query |
 | In the browser runs | Accessibility rules (WCAG 2.1 AA) on the main screens, losing the connection while sending, a restore after losing everything (photos included), another time zone than the server’s | Passed |

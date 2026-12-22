@@ -7,7 +7,7 @@ import { BATCH, PAGE, empty, type Command, type Detail, type Filters, type Resul
 import { problems } from "@/lib/problems";
 import { placeName } from "@/lib/places";
 import type { Invited } from "@/lib/server/staff";
-import { Code, Invitation } from "./invitation";
+import { Invitation, LinkBox } from "./invitation";
 import { Banner, Cohort, RoomContext, ago, at as stamped, errors, on, type Message } from "./kit";
 import { Refusal, codeOf, send as call } from "./send";
 
@@ -116,7 +116,7 @@ function Emails({ detail, off, resend }: { detail: Detail; off: boolean; resend:
 
 type Save = { status: Status; note: string; access: "later" | "now" | "silent"; cohort: string };
 const outcomes = {
-  now: ["Approve and invite now", "Makes their account and emails a code to open it."],
+  now: ["Approve and invite now", "Emails them a personal link: they confirm their address and are in at once."],
   later: ["Approve, access later", "Sends the acceptance email. Invite them when you’re ready."],
   silent: ["Approve without an email", "Records the decision only."],
 } as const;
@@ -450,9 +450,9 @@ export default function Applications({ staff, about }: { staff: boolean; about?:
                   }}
                 />
                 {staff && app.status === "Approved" ? (
-                  <Invitation key={app.id + (made?.code ?? "")} app={app.id} made={made} />
+                  <Invitation key={app.id + (made?.link ?? "")} app={app.id} made={made} />
                 ) : (
-                  made && <Code made={made} />
+                  made && <LinkBox made={made} />
                 )}
                 <Emails
                   detail={detail}

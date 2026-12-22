@@ -59,6 +59,17 @@ The website is the public entrance to Circles, not a web version of the app. It 
 - “Beta” is one small mark beside the name, and nothing else.
 - Dialogs are native `<dialog>` and never inside a paragraph.
 
+## Invitation links
+
+`/invite/…` ([invite-flow.tsx](../components/app/invite-flow.tsx)) uses the platform's sign-in panel under a faint blue light from above, like the landing, so it reads as Circles in Instagram's browser as much as in Safari.
+
+- **Welcome.** The Orbit draws itself once, then a small uppercase eyebrow (*A personal invitation*), *You're invited.* in serif, two short lines, one primary action *Accept invitation →*, and the end date in fine print. Nothing on it uses the link up.
+- **Three steps:** email, code, password. Each is a browser-history entry, so Back and Instagram's back arrow move between them. Three short bars show progress (the screen reader hears “Step 2 of 3”). The heading takes focus on each step.
+- **Motion.** Each step arrives with the platform's spring (360 ms, transform and opacity); under Reduce Motion it fades for 160 ms instead. A busy button dims and says what is happening (*Creating your membership…*).
+- **Codes.** One 16 px field with `inputmode="numeric"` and `autocomplete="one-time-code"`; six digits check themselves.
+- **Ends.** An expired, withdrawn, used, unknown or paused link gets its own calm screen with the Orbit, one sentence and a way on (sign in or apply), never an error page.
+- After the account exists, the member continues in the ordinary welcome: profile, membership card, Today.
+
 ## Emails
 
 Emails have their own small system, with the same Orbit, serif and blue: see [Emails](EMAILS.md).

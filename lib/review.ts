@@ -35,6 +35,8 @@ const required = (max: number) => words(max).min(1);
 const when = z.union([z.literal(""), z.string().datetime({ offset: true })]);
 const page = z.int().min(0).max(10000);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** How long a new invitation link works. */
+const linkDays = z.union([z.literal(1), z.literal(3), z.literal(7), z.literal(14), z.literal(30)]);
 /** The group of testers someone belongs to, such as "First testers". Empty for none. */
 const cohort = words(40);
 export const memberStatuses = ["invited", "onboarding", "active", "suspended", "revoked"] as const;
@@ -72,14 +74,20 @@ const staffCommands = [
   z.strictObject({ action: z.literal("history"), page }),
   z.strictObject({ action: z.literal("account"), id: z.uuid() }),
   z.strictObject({ action: z.literal("invitations") }),
-  z.strictObject({ action: z.literal("invite"), id: z.uuid(), cohort, send: z.boolean() }),
+  z.strictObject({ action: z.literal("invite"), id: z.uuid(), cohort, send: z.boolean(), days: linkDays.optional() }),
+  /* A link for anyone: with an address only that address can accept it, without one whoever confirms one first. */
+  /* Sending it needs the address: the database refuses that combination without one. */
   z.strictObject({
     action: z.literal("invite-person"),
-    email: z.email().max(254),
-    name: required(120),
+    email: z.union([z.literal(""), z.email().max(254)]),
+    name: words(120),
     cohort,
     send: z.boolean(),
+    days: linkDays.optional(),
   }),
+  z.strictObject({ action: z.literal("invitation-for"), id: z.uuid() }),
+  z.strictObject({ action: z.literal("renew-invitation"), invitation: z.uuid(), send: z.boolean(), days: linkDays.optional() }),
+  z.strictObject({ action: z.literal("revoke-invitation"), invitation: z.uuid() }),
   z.strictObject({ action: z.literal("reissue"), member: z.uuid(), send: z.boolean() }),
   z.strictObject({ action: z.literal("withdraw-code"), member: z.uuid() }),
   z.strictObject({
