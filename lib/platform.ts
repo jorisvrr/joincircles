@@ -180,6 +180,25 @@ export const profileParts = {
 };
 export type ProfilePart = keyof typeof profileParts;
 
+/** What an Affiliate may add to their profile. All optional; nothing here is a claim Circles checks. */
+export const affiliateSchema = z.object({
+  organisation: text(120),
+  services: text(600),
+  expertise: text(400).transform((value, ctx) => {
+    const all = [...new Set(value.split(",").map((t) => t.trim()).filter(Boolean))];
+    if (all.length > 12) ctx.addIssue({ code: "custom", message: "At most twelve areas of expertise." });
+    if (all.some((t) => t.length > 40)) ctx.addIssue({ code: "custom", message: "Keep each area under 40 characters." });
+    return all;
+  }),
+  places: text(200),
+  website: z.string().transform((value, ctx) => {
+    const link = checkLink("website", value);
+    if (link.error) ctx.addIssue({ code: "custom", message: link.error });
+    return link.url ?? "";
+  }),
+  offer: text(800),
+});
+
 /** The fields of one part, read from a form. Checkbox groups arrive as lists. */
 export function readPart<P extends ProfilePart>(part: P, form: FormData) {
   const many = new Set(["communities", "interests", "open_to"]);

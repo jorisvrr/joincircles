@@ -40,6 +40,7 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 | `concierge_requests`, `concierge_messages`, `concierge_proposals` | Requests to the human concierge team | Create and read their own. Replies and answers go through functions |
 | `plans`, `itinerary_items` | Personal plans | Full control of their own |
 | `announcements` | News from the team, for everyone or one group | Read what is meant for them |
+| `affiliate_profiles` | An Affiliate's optional section: organisation, services, expertise, places, website, what they offer | Affiliates write their own row. Read by members who can see the person, and only while they are an Affiliate |
 | `feedback` | What members tell us, with the screen, device and version. Status, priority and notes are for staff | Add and read their own, without the staff’s part |
 
 ## Rules enforced in the database
@@ -58,6 +59,7 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 - **Settings.** `private.settings` holds the switches from [the platform guide](PLATFORM.md#switches). `private.require_feature` stops an action when its part is off, and `private.open_for` closes everything for members under maintenance. Staff can always get in.
 - **Access codes.** `admin.access_codes` holds a keyed hash, never a code. One open code per member, for a limited number of days, single use, locked after five wrong tries.
 - **Activity is a count per day:** visits, profiles opened, searches. Never whose profile, what was searched or what was written.
+- **Marks are separate from roles.** How someone is shown (`members.designation`: member, founder or affiliate) and whether they're verified (`admin.verifications`) are two independent facts. Neither is staff access: an Affiliate has ordinary member permissions. Members can't write either; only the founder can, through `admin.set_verified` and `admin.set_designation`. The founder can't be unverified or re-designated, and nobody can change their own. `admin.designations` and `admin.verifications` record when, by whom and an optional reason.
 - **Audit.** Every staff function that changes something writes to `admin.actions`.
 
 ## Functions members call (`/rest/v1/rpc/…`)
@@ -76,7 +78,7 @@ Supabase Postgres 17. Migrations are in `supabase/migrations/`, applied in order
 
 | Area | Functions |
 |---|---|
-| Members and invitations | `members`, `member`, `account_for`, `creatable`, `invitee`, `create_member`, `issue_code`, `revoke_code`, `check_code`, `redeem_code`, `member_email`, `set_status`, `set_role`, `describe_member`, `invitations` |
+| Members and invitations | `members`, `member`, `account_for`, `creatable`, `invitee`, `create_member`, `issue_code`, `revoke_code`, `check_code`, `redeem_code`, `member_email`, `set_status`, `set_role`, `set_verified`, `set_designation`, `describe_member`, `invitations` |
 | Community | `reports`, `resolve_report`, `remove_content`, `gatherings`, `cancel_gathering`, `announce`, `announcements`, `withdraw_announcement` |
 | Feedback and figures | `feedback`, `update_feedback`, `analytics` |
 | Platform | `settings`, `change_setting`, `operations`, `history` |

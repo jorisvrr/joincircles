@@ -3,6 +3,55 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      affiliate_profiles: {
+        Row: {
+          expertise: string[];
+          member_id: string;
+          offer: string;
+          organisation: string;
+          places: string;
+          services: string;
+          updated_at: string;
+          website: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          expertise?: string[];
+          member_id?: string;
+          offer?: string;
+          organisation?: string;
+          places?: string;
+          services?: string;
+          updated_at?: string;
+          website?: string;
+        };
+        Update: {
+          expertise?: string[];
+          member_id?: string;
+          offer?: string;
+          organisation?: string;
+          places?: string;
+          services?: string;
+          updated_at?: string;
+          website?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "affiliate_profiles_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: true;
+            referencedRelation: "members";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "affiliate_profiles_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: true;
+            referencedRelation: "people";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       announcements: {
         Row: {
           body: string;
@@ -1577,6 +1626,7 @@ export type Database = {
           relation: string | null;
           shows_gatherings: boolean | null;
           specialties: string[];
+          verified: boolean | null;
         };
         ComputedFields: never;
         Relationships: [];

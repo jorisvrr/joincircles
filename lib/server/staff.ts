@@ -192,7 +192,9 @@ async function run(actor: string, c: StaffCommand): Promise<Result> {
       return ok();
 
     case "members": {
-      const items = (await rows((sql) => sql`select * from admin.members(${c.search}, ${c.status}, ${c.page})`)) as { total: string }[];
+      const items = (await rows(
+        (sql) => sql`select * from admin.members(${c.search}, ${c.status}, ${c.page}, ${c.designation}, ${c.verified})`,
+      )) as { total: string }[];
       return ok({ items, total: Number(items[0]?.total ?? 0) });
     }
     case "member": {
@@ -213,6 +215,12 @@ async function run(actor: string, c: StaffCommand): Promise<Result> {
     }
     case "describe-member":
       await value((sql) => sql`select admin.describe_member(${c.member}, ${c.cohort}, ${c.test}) as v`);
+      return ok();
+    case "member-verified":
+      await value((sql) => sql`select admin.set_verified(${c.member}, ${c.verified}, ${c.note}) as v`);
+      return ok();
+    case "member-designation":
+      await value((sql) => sql`select admin.set_designation(${c.member}, ${c.designation}, ${c.note}) as v`);
       return ok();
     case "member-role":
       await value((sql) => sql`select admin.set_role(${c.member}, ${c.role}) as v`);
